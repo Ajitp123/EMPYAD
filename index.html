@@ -106,6 +106,7 @@
     table.att tr:nth-child(even) td.name-cell { background: #b2f5ea; }
     table.att tr:nth-child(even) td.code-cell { background: #bee3f8; }
     table.att .summary-cell { font-weight: 700; background: #feebc8 !important; min-width: 20px; font-size: 0.65rem; }
+    table.att .rate-cell { font-weight: 700; background: #e9d8fd !important; min-width: 36px; color: #553c9a; font-size: 0.62rem; }
     table.att .salary-cell { font-weight: 700; background: #c6f6d5 !important; min-width: 42px; color: #22543d; font-size: 0.62rem; }
     table.att input.att-input.cell-a,
     table.att input.att-input.cell-l { background: #fed7d7 !important; color: #9b2c2c; border-color: #fc8181; }
@@ -1662,9 +1663,14 @@
           const p = JSON.parse(raw);
           if(!p.notes) p.notes = {};
           if(!Array.isArray(p.employees)) p.employees = JSON.parse(JSON.stringify(defaultEmployees));
-          // expand employee slots if global count grew
-          if(p.employees.length > MAX_EMP){
-            MAX_EMP = Math.min(HARD_MAX_EMP, p.employees.length);
+          // Sirf filled employees se count badhao — empty/padded array length se blank rows mat badhao
+          let lastFilled = 0;
+          for(let i=0; i<p.employees.length; i++){
+            const e = p.employees[i] || {};
+            if(String(e.name||'').trim() || String(e.code||'').trim()) lastFilled = i + 1;
+          }
+          if(lastFilled > MAX_EMP){
+            MAX_EMP = Math.min(HARD_MAX_EMP, lastFilled);
             try { localStorage.setItem(empCountKey(), String(MAX_EMP)); } catch(e) {}
           }
           p.employees = ensureEmpArray(p.employees, MAX_EMP);
@@ -2407,7 +2413,7 @@
 
       let h1 = '<tr><th rowspan="2">Code</th><th rowspan="2">Emp Name</th><th rowspan="2">Desig.</th>';
       for(let d=1; d<=days; d++) h1 += '<th class="day-header">'+String(d).padStart(2,'0')+'</th>';
-      h1 += '<th rowspan="2">H</th><th rowspan="2">L</th><th rowspan="2">A</th><th rowspan="2">PP</th><th rowspan="2">P</th><th rowspan="2">SALARY</th></tr>';
+      h1 += '<th rowspan="2">H</th><th rowspan="2">L</th><th rowspan="2">A</th><th rowspan="2">PP</th><th rowspan="2">P</th><th rowspan="2">RATE</th><th rowspan="2">SALARY</th></tr>';
       let h2 = '<tr>';
       for(let d=1; d<=days; d++){
         const dt = new Date(currentYear, currentMonth, d);
@@ -2421,7 +2427,8 @@
         const emp = (data.employees && data.employees[i]) ? data.employees[i] : (defaultEmployees[i] || emptyEmployee());
         const att = (data.attendance && data.attendance[i]) ? data.attendance[i] : {};
         const sum = calcSummary(att, days);
-        const sal = calcSalary(sum.totalHours, rates[i]);
+        const rateVal = Number(rates[i]) || DEFAULT_RATE;
+        const sal = calcSalary(sum.totalHours, rateVal);
 
         html += '<tr>';
         html += '<td class="code-cell"><input class="code-input" id="code_'+i+'" value="'+esc(emp.code)+'" maxlength="10" oninput="scheduleLiveSync()"></td>';
@@ -2442,7 +2449,8 @@
         html += '<td class="summary-cell" id="sum_a_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',2,'+days+')">'+sum.a+'</td>';
         html += '<td class="summary-cell" id="sum_pp_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',3,'+days+')">'+sum.pp+'</td>';
         html += '<td class="summary-cell" id="sum_p_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',4,'+days+')">'+sum.pHours+'</td>';
-        html += '<td class="salary-cell" id="sum_sal_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',5,'+days+')">'+sal.toLocaleString('en-IN')+'</td>';
+        html += '<td class="rate-cell" id="sum_rate_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',5,'+days+')" title="Is month ka salary rate">'+rateVal.toLocaleString('en-IN')+'</td>';
+        html += '<td class="salary-cell" id="sum_sal_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',6,'+days+')">'+sal.toLocaleString('en-IN')+'</td>';
         html += '</tr>';
       }
       body.innerHTML = html;
@@ -2990,7 +2998,7 @@
     }
 
 
-    const SUMMARY_COLS = ['h','l','a','pp','p','sal'];
+    const SUMMARY_COLS = ['h','l','a','pp','p','rate','sal'];
     const FROZEN_COLS_WIDTH = 132; // Code(44px) + Emp Name(88px) — Desig. ab hidden hai
 
     function scrollCellIntoView(el){
@@ -3153,7 +3161,10 @@
       document.getElementById('sum_a_'+empIdx).textContent = sum.a;
       document.getElementById('sum_pp_'+empIdx).textContent = sum.pp;
       document.getElementById('sum_p_'+empIdx).textContent = sum.pHours;
-      const sal = calcSalary(sum.totalHours, rates[empIdx]);
+      const rateVal = Number(rates[empIdx]) || DEFAULT_RATE;
+      const rateEl = document.getElementById('sum_rate_'+empIdx);
+      if(rateEl) rateEl.textContent = rateVal.toLocaleString('en-IN');
+      const sal = calcSalary(sum.totalHours, rateVal);
       document.getElementById('sum_sal_'+empIdx).textContent = sal.toLocaleString('en-IN');
       highlightTopSalary();
           try { scheduleLiveSync(); } catch(e) {}
