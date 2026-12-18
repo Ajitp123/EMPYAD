@@ -1280,6 +1280,7 @@
         localStorage.setItem(empCountKey(), String(next));
         try { afterLocalWrite(empCountKey()); } catch(e) {}
         MAX_EMP = next;
+        window._forceShowSlotUpTo = next - 1;
         try {
           if(document.getElementById('code_0')) savePeriod({ silent: true });
         } catch(e) {}
@@ -2378,6 +2379,7 @@
       }
       currentYear = parseInt(document.getElementById('yearSelect').value);
       currentMonth = parseInt(document.getElementById('monthSelect').value);
+      window._forceShowSlotUpTo = -1;
       data = loadPeriod(currentYear, currentMonth);
       renderTable();
       const rY = document.getElementById('reportYear');
@@ -2422,6 +2424,21 @@
       h2 += '</tr>';
       head.innerHTML = h1 + h2;
 
+      // Is month me jis slot ka naam/code/attendance kuch nahi hai wo row hide (data me slot bana rehta hai, calculation same)
+      const slotHasData = [];
+      let anySlotHasData = false;
+      for(let i=0; i<MAX_EMP; i++){
+        const e0 = (data.employees && data.employees[i]) ? data.employees[i] : {};
+        const a0 = (data.attendance && data.attendance[i]) ? data.attendance[i] : {};
+        let has = !!(String(e0.name||'').trim() || String(e0.code||'').trim());
+        if(!has){
+          for(const k in a0){ if(String(a0[k]||'').trim() !== ''){ has = true; break; } }
+        }
+        slotHasData[i] = has;
+        if(has) anySlotHasData = true;
+      }
+      const forceShowUpTo = (typeof window._forceShowSlotUpTo === 'number') ? window._forceShowSlotUpTo : -1;
+
       let html = '';
       for(let i=0; i<MAX_EMP; i++){
         const emp = (data.employees && data.employees[i]) ? data.employees[i] : (defaultEmployees[i] || emptyEmployee());
@@ -2429,8 +2446,9 @@
         const sum = calcSummary(att, days);
         const rateVal = Number(rates[i]) || DEFAULT_RATE;
         const sal = calcSalary(sum.totalHours, rateVal);
+        const hideRow = anySlotHasData && !slotHasData[i] && i > forceShowUpTo;
 
-        html += '<tr>';
+        html += '<tr'+(hideRow ? ' class="empty-slot-row" style="display:none;"' : '')+'>';
         html += '<td class="code-cell"><input class="code-input" id="code_'+i+'" value="'+esc(emp.code)+'" maxlength="10" oninput="scheduleLiveSync()"></td>';
         html += '<td class="name-cell"><textarea class="name-input" id="name_'+i+'" rows="2" oninput="onNameInput(this)">'+escTextarea(displayNameTwoLine(emp.name))+'</textarea></td>';
         html += '<td class="desig-cell">COM.OP.</td>';
@@ -3021,6 +3039,19 @@
       else if(r2.bottom > window.innerHeight - 20) window.scrollBy({ top: r2.bottom - window.innerHeight + 20 });
     }
 
+    function nextVisibleRowCell(prefix, empIdx, step, suffix){
+      // prefix='att_' -> id 'att_<emp>_<day>' ; prefix='sum_h_' -> id 'sum_h_<emp>'
+      let j = empIdx + step;
+      while(j >= 0 && j < MAX_EMP){
+        const el = document.getElementById(prefix + j + suffix);
+        if(!el) return null;
+        const tr = el.closest ? el.closest('tr') : null;
+        if(!tr || tr.style.display !== 'none') return el;
+        j += step;
+      }
+      return null;
+    }
+
     function attCellKeyNav(ev, empIdx, day){
       if(ev.ctrlKey || ev.altKey || ev.metaKey) return; // Ctrl+Arrow tab switch ke liye chhod do
       const key = ev.key;
@@ -3053,8 +3084,8 @@
       ev.preventDefault();
       const days = getDaysInMonth(currentYear, currentMonth);
       let target = null;
-      if(key === 'ArrowUp') target = document.getElementById('att_'+(empIdx-1)+'_'+day);
-      else if(key === 'ArrowDown') target = document.getElementById('att_'+(empIdx+1)+'_'+day);
+      if(key === 'ArrowUp') target = nextVisibleRowCell('att_', empIdx, -1, '_'+day);
+      else if(key === 'ArrowDown') target = nextVisibleRowCell('att_', empIdx, 1, '_'+day);
       else if(key === 'ArrowLeft') target = document.getElementById('att_'+empIdx+'_'+(day-1));
       else if(key === 'ArrowRight'){
         if(day < days) target = document.getElementById('att_'+empIdx+'_'+(day+1));
@@ -3073,8 +3104,8 @@
       if(key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'ArrowLeft' && key !== 'ArrowRight') return;
       ev.preventDefault();
       let target = null;
-      if(key === 'ArrowUp') target = document.getElementById('sum_'+SUMMARY_COLS[colIndex]+'_'+(empIdx-1));
-      else if(key === 'ArrowDown') target = document.getElementById('sum_'+SUMMARY_COLS[colIndex]+'_'+(empIdx+1));
+      if(key === 'ArrowUp') target = nextVisibleRowCell('sum_'+SUMMARY_COLS[colIndex]+'_', empIdx, -1, '');
+      else if(key === 'ArrowDown') target = nextVisibleRowCell('sum_'+SUMMARY_COLS[colIndex]+'_', empIdx, 1, '');
       else if(key === 'ArrowRight' && colIndex < SUMMARY_COLS.length-1) target = document.getElementById('sum_'+SUMMARY_COLS[colIndex+1]+'_'+empIdx);
       else if(key === 'ArrowLeft'){
         if(colIndex > 0) target = document.getElementById('sum_'+SUMMARY_COLS[colIndex-1]+'_'+empIdx);
