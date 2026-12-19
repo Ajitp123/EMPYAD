@@ -338,7 +338,9 @@
       <b>Cloud Sync:</b> <span id="syncStatusText">Off</span>
       <button class="btn btn-outline" style="margin-left:10px;padding:3px 10px;font-size:0.75rem;" onclick="manualCloudPull()">Pull Now</button>
       <button class="btn btn-outline" style="margin-left:4px;padding:3px 10px;font-size:0.75rem;" onclick="manualCloudPushAll()">Push All</button>
+      <button class="btn" style="margin-left:4px;padding:3px 10px;font-size:0.75rem;" onclick="syncNowAll()">🔄 Sync Now (sab devices)</button>
     </div>
+    <div id="offlineBar" style="display:none;padding:6px 16px;font-size:0.8rem;border-bottom:1px solid #eee;"></div>
 
     <!-- TAB: Attendance -->
     <div id="tab-att" class="tab-panel active">
@@ -723,6 +725,198 @@
       { code: '', name: '', desig: 'COM.OP.' }
     ];
     let currentYear, currentMonth, data = {};
+
+    // =====================================================================
+    // MERGE ENGINE v2 — cell-level merge (multi-device live sync)
+    // Har cell/employee ka apna timestamp; remove = tombstone; offline edits safe.
+    // =====================================================================
+    function _ekeyOf(e){
+      const c = String((e && e.code) || '').trim().toUpperCase();
+      if(c) return c;
+      const n = String((e && e.name) || '').trim().toUpperCase();
+      return n ? ('~' + n) : '';
+    }
+    function _isFilled(v){ return v !== undefined && v !== null && String(v).trim() !== ''; }
+    function _clone(o){ return o ? JSON.parse(JSON.stringify(o)) : {}; }
+    function _stableStr(o){
+      if(o === null || typeof o !== 'object') return JSON.stringify(o);
+      if(Array.isArray(o)) return '[' + o.map(_stableStr).join(',') + ']';
+      return '{' + Object.keys(o).sort().map(function(k){ return JSON.stringify(k) + ':' + _stableStr(o[k]); }).join(',') + '}';
+    }
+    function _periodToModel(p){
+      const m = { order: [], emp: {}, cells: {}, notes: {}, ct: {}, et: {}, dt: {} };
+      if(!p || typeof p !== 'object') return m;
+      const emps = Array.isArray(p.employees) ? p.employees : [];
+      for(let i = 0; i < emps.length; i++){
+        const e = emps[i] || {};
+        const k = _ekeyOf(e);
+        if(!k) continue;
+        const att = (p.attendance && p.attendance[i]) ? p.attendance[i] : {};
+        const nts = (p.notes && p.notes[i]) ? p.notes[i] : {};
+        if(m.emp[k]){
+          // duplicate key — sirf missing cells jodo
+          Object.keys(att).forEach(function(d){ if(_isFilled(att[d]) && !_isFilled(m.cells[k][d])) m.cells[k][d] = att[d]; });
+          Object.keys(nts).forEach(function(d){ if(_isFilled(nts[d]) && !_isFilled(m.notes[k][d])) m.notes[k][d] = nts[d]; });
+          continue;
+        }
+        m.order.push(k);
+        m.emp[k] = { code: String(e.code || '').trim(), name: String(e.name || '').trim(), desig: e.desig || 'COM.OP.' };
+        m.cells[k] = {};
+        m.notes[k] = {};
+        Object.keys(att).forEach(function(d){ if(_isFilled(att[d])) m.cells[k][d] = att[d]; });
+        Object.keys(nts).forEach(function(d){ if(_isFilled(nts[d])) m.notes[k][d] = nts[d]; });
+      }
+      m.ct = _clone(p._ct); m.et = _clone(p._et); m.dt = _clone(p._dt);
+      return m;
+    }
+    function _modelToPeriod(m, updatedAt){
+      const out = { employees: [], attendance: {}, notes: {}, _ct: m.ct, _et: m.et, _dt: m.dt, _updatedAt: updatedAt || Date.now() };
+      m.order.forEach(function(k, i){
+        out.employees.push(m.emp[k]);
+        out.attendance[i] = m.cells[k] || {};
+        if(m.notes[k] && Object.keys(m.notes[k]).length) out.notes[i] = m.notes[k];
+      });
+      return out;
+    }
+    function _maxTsOfModel(m){
+      let mx = 0;
+      Object.keys(m.ct).forEach(function(k){ const o = m.ct[k] || {}; Object.keys(o).forEach(function(s){ if(o[s] > mx) mx = o[s]; }); });
+      Object.keys(m.et).forEach(function(k){ if(m.et[k] > mx) mx = m.et[k]; });
+      Object.keys(m.dt).forEach(function(k){ if(m.dt[k] > mx) mx = m.dt[k]; });
+      return mx;
+    }
+    function canonPeriod(s){
+      let p = s;
+      if(typeof s === 'string'){ try { p = JSON.parse(s); } catch(e){ return 'ERR:' + s; } }
+      const m = _periodToModel(p);
+      return _stableStr({ e: m.emp, c: m.cells, n: m.notes, ct: m.ct, et: m.et, dt: m.dt });
+    }
+    // order: remote (cloud) order pehle, phir local ke naye employees
+    function mergePeriodObjs(L, R){
+      const mL = _periodToModel(L), mR = _periodToModel(R);
+      const keys = [], seen = {};
+      mR.order.concat(mL.order).forEach(function(k){ if(!seen[k]){ seen[k] = 1; keys.push(k); } });
+      const out = { order: [], emp: {}, cells: {}, notes: {}, ct: {}, et: {}, dt: {} };
+      const nowPrune = Date.now() - 120 * 24 * 3600 * 1000;
+      // tombstones: sab rakho (purane 120 din se pehle wale chhod ke)
+      [mL.dt, mR.dt].forEach(function(dd){
+        Object.keys(dd).forEach(function(k){
+          const t = Number(dd[k]) || 0;
+          if(t > (out.dt[k] || 0)) out.dt[k] = t;
+        });
+      });
+      Object.keys(out.dt).forEach(function(k){ if(out.dt[k] < nowPrune) delete out.dt[k]; });
+      keys.forEach(function(k){
+        const dt = out.dt[k] || 0;
+        const et = Math.max(Number(mL.et[k]) || 0, Number(mR.et[k]) || 0);
+        if(dt && dt >= et) return; // removed
+        const eL = mL.emp[k], eR = mR.emp[k];
+        let info;
+        if(eL && eR){
+          const tl = Number(mL.et[k]) || 0, tr = Number(mR.et[k]) || 0;
+          info = tl > tr ? eL : (tr > tl ? eR : (_stableStr(eL) > _stableStr(eR) ? eL : eR));
+        } else info = eL || eR;
+        out.order.push(k);
+        out.emp[k] = { code: info.code, name: info.name, desig: info.desig };
+        if(et) out.et[k] = et;
+        const ctL = mL.ct[k] || {}, ctR = mR.ct[k] || {};
+        const slots = {};
+        [mL.cells[k], mR.cells[k]].forEach(function(o){ if(o) Object.keys(o).forEach(function(d){ slots[d] = 1; }); });
+        [mL.notes[k], mR.notes[k]].forEach(function(o){ if(o) Object.keys(o).forEach(function(d){ slots['n' + d] = 1; }); });
+        Object.keys(ctL).concat(Object.keys(ctR)).forEach(function(s){ slots[s] = 1; });
+        const cells = {}, notes = {}, ct = {};
+        Object.keys(slots).forEach(function(s){
+          const isNote = s.charAt(0) === 'n';
+          const d = isNote ? s.slice(1) : s;
+          const vL = (isNote ? (mL.notes[k] || {}) : (mL.cells[k] || {}))[d];
+          const vR = (isNote ? (mR.notes[k] || {}) : (mR.cells[k] || {}))[d];
+          const tL = Number(ctL[s]) || 0, tR = Number(ctR[s]) || 0;
+          let v, t;
+          if(tL > tR){ v = vL; t = tL; }
+          else if(tR > tL){ v = vR; t = tR; }
+          else {
+            t = tL;
+            const a = _isFilled(vL) ? String(vL) : '', b = _isFilled(vR) ? String(vR) : '';
+            v = (a === b) ? a : ((a && b) ? (a > b ? a : b) : (a || b));
+          }
+          if(dt && t <= dt) return; // purane (removed) incarnation ka data
+          if(t) ct[s] = t;
+          if(_isFilled(v)) (isNote ? notes : cells)[d] = v;
+        });
+        out.cells[k] = cells;
+        out.notes[k] = notes;
+        if(Object.keys(ct).length) out.ct[k] = ct;
+      });
+      const upd = Math.max(Number(L && L._updatedAt) || 0, Number(R && R._updatedAt) || 0) || Date.now();
+      return _modelToPeriod(out, upd);
+    }
+    function mergePeriodStrings(localStr, remoteStr){
+      let L = null, R = null;
+      try { L = localStr ? JSON.parse(localStr) : null; } catch(e){ L = null; }
+      try { R = remoteStr ? JSON.parse(remoteStr) : null; } catch(e){ R = null; }
+      if(!L && !R) return null;
+      if(!L) return remoteStr;
+      if(!R) return localStr;
+      return JSON.stringify(mergePeriodObjs(L, R));
+    }
+    // Local write pe: kaun si cell/employee badli uska timestamp lagao
+    function stampPeriodWrite(oldStr, newStr){
+      let N;
+      try { N = JSON.parse(newStr); } catch(e){ return newStr; }
+      if(!N || typeof N !== 'object' || !Array.isArray(N.employees)) return newStr;
+      let O = null;
+      try { O = oldStr ? JSON.parse(oldStr) : null; } catch(e){ O = null; }
+      const mN = _periodToModel(N);
+      const mO = _periodToModel(O || { employees: [], attendance: {}, notes: {} });
+      const ct = mO.ct, et = mO.et, dt = mO.dt;
+      const now = Math.max(Date.now(), _maxTsOfModel(mO) + 1);
+      const aliveN = {};
+      mN.order.forEach(function(k){
+        aliveN[k] = 1;
+        const oe = mO.emp[k], ne = mN.emp[k];
+        if(!oe){ et[k] = now; }
+        else if(oe.name !== ne.name || oe.desig !== ne.desig){ et[k] = now; }
+        const slots = {};
+        [mN.cells[k], mO.cells[k]].forEach(function(o){ if(o) Object.keys(o).forEach(function(d){ slots[d] = 1; }); });
+        [mN.notes[k], mO.notes[k]].forEach(function(o){ if(o) Object.keys(o).forEach(function(d){ slots['n' + d] = 1; }); });
+        Object.keys(slots).forEach(function(s){
+          const isNote = s.charAt(0) === 'n';
+          const d = isNote ? s.slice(1) : s;
+          const vn = ((isNote ? mN.notes[k] : mN.cells[k]) || {})[d];
+          const vo = ((isNote ? mO.notes[k] : mO.cells[k]) || {})[d];
+          const a = _isFilled(vn) ? String(vn) : '', b = _isFilled(vo) ? String(vo) : '';
+          if(a !== b){ if(!ct[k]) ct[k] = {}; ct[k][s] = now; }
+        });
+      });
+      mO.order.forEach(function(k){
+        if(!aliveN[k]){ dt[k] = now; delete et[k]; delete ct[k]; }
+      });
+      const prune = Date.now() - 120 * 24 * 3600 * 1000;
+      Object.keys(dt).forEach(function(k){ if(dt[k] < prune) delete dt[k]; });
+      // N ki apni shape (blank slots wagairah) jaisi hai waisi rakho — sirf timestamps jodo
+      N._ct = ct; N._et = et; N._dt = dt;
+      return JSON.stringify(N);
+    }
+    window.__noStamp = false;
+    (function(){
+      try {
+        const _origSet = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(k, v){
+          try {
+            if(this === window.localStorage && !window.__noStamp && /^att_\d+_\d+$/.test(String(k))){
+              v = stampPeriodWrite(this.getItem(k), String(v));
+            }
+          } catch(e) { console.error('stamp', e); }
+          return _origSet.call(this, k, v);
+        };
+      } catch(e) { console.error(e); }
+    })();
+    function syncSet(key, val){
+      window.__noStamp = true;
+      try { localStorage.setItem(key, val); return true; }
+      catch(e){ return false; }
+      finally { window.__noStamp = false; }
+    }
 
     function empCountKey(){ return 'att_emp_count'; }
     function emptyEmployee(){ return { code: '', name: '', desig: 'COM.OP.' }; }
@@ -2446,7 +2640,7 @@
         const sum = calcSummary(att, days);
         const rateVal = Number(rates[i]) || DEFAULT_RATE;
         const sal = calcSalary(sum.totalHours, rateVal);
-        const hideRow = anySlotHasData && !slotHasData[i] && i > forceShowUpTo;
+        const hideRow = anySlotHasData && !slotHasData[i] && i !== forceShowUpTo;
 
         html += '<tr'+(hideRow ? ' class="empty-slot-row" style="display:none;"' : '')+'>';
         html += '<td class="code-cell"><input class="code-input" id="code_'+i+'" value="'+esc(emp.code)+'" maxlength="10" oninput="scheduleLiveSync()"></td>';
@@ -4590,7 +4784,8 @@ function saveRates(){
     }
     function safeLocalSet(key, val){
       try {
-        localStorage.setItem(key, val);
+        window.__noStamp = true;
+        try { localStorage.setItem(key, val); } finally { window.__noStamp = false; }
         return true;
       } catch(e){
         // Quota — purane cloud backup leftovers saaf karo
@@ -4601,7 +4796,8 @@ function saveRates(){
             if(k && String(k).indexOf('att_cloud_backup') === 0) toDel.push(k);
           }
           toDel.forEach(function(k){ try { localStorage.removeItem(k); } catch(err) {} });
-          localStorage.setItem(key, val);
+          window.__noStamp = true;
+          try { localStorage.setItem(key, val); } finally { window.__noStamp = false; }
           return true;
         } catch(e2){
           console.warn('localStorage quota', key, e2);
@@ -4717,6 +4913,7 @@ function saveRates(){
         }, function(err){
           console.error('Firestore listen error', err);
           setSyncUI('Error: ' + (err.message || err), true);
+          fbReady = false; // ensureSyncAlive dobara connect karega
         });
         fbReady = true;
         liveSyncEnabled = true;
@@ -4726,6 +4923,9 @@ function saveRates(){
         setTimeout(function(){
           flushPendingPushes().then(function(){
             return manualCloudPullQuiet();
+          }).then(function(){
+            // Admin: apna purana local data bhi cloud se merge karke bhej do (pehli baar / offline ke baad)
+            return (typeof isAdmin === 'function' && isAdmin()) ? cloudPushAllLocal().catch(function(){}) : null;
           }).then(function(){
             return flushPendingPushes();
           }).then(function(){
@@ -4746,6 +4946,159 @@ function saveRates(){
       }
     }
 
+
+    // ---------- Sync v2: transaction push, deferred push, auto-reconnect ----------
+    function _withTimeout(p, ms){
+      return new Promise(function(resolve, reject){
+        const t = setTimeout(function(){ reject(new Error('timeout')); }, ms);
+        p.then(function(v){ clearTimeout(t); resolve(v); }, function(e){ clearTimeout(t); reject(e); });
+      });
+    }
+    function refreshIfCurrentPeriod(key){
+      try {
+        if(key === storageKey(currentYear, currentMonth)){
+          data = loadPeriod(currentYear, currentMonth);
+          if(typeof renderTablePreserveFocus === 'function') renderTablePreserveFocus();
+          else if(typeof renderTable === 'function') renderTable();
+        }
+      } catch(e) {}
+    }
+    // Cloud doc ko read karke merge → sirf tab write jab kuch naya ho (kisi ka data overwrite nahi)
+    function pushPeriodKey(key){
+      if(!fbReady || !fbDb) return Promise.reject(new Error('not ready'));
+      if(typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.reject(new Error('offline'));
+      const office = getOfficeId();
+      if(!office) return Promise.resolve();
+      const ref = fbDb.collection('offices').doc(office).collection('data').doc(key);
+      let mergedStr = null;
+      const run = fbDb.runTransaction(function(tx){
+        return tx.get(ref).then(function(doc){
+          const cur = localStorage.getItem(key);
+          if(cur === null){ mergedStr = null; return; }
+          const remote = doc.exists ? (doc.data() || {}) : null;
+          const remoteStr = (remote && typeof remote.v !== 'undefined') ? String(remote.v) : null;
+          const merged = remoteStr ? (mergePeriodStrings(cur, remoteStr) || cur) : cur;
+          mergedStr = merged;
+          if(remoteStr && canonPeriod(merged) === canonPeriod(remoteStr)) return; // cloud pe pehle se sab hai
+          tx.set(ref, { v: merged, t: Date.now() });
+        });
+      });
+      return _withTimeout(run, 20000).then(function(){
+        if(mergedStr){
+          const cur = localStorage.getItem(key);
+          if(cur === null || canonPeriod(cur) !== canonPeriod(mergedStr)){
+            syncSet(key, mergedStr);
+            refreshIfCurrentPeriod(key);
+          }
+        }
+      });
+    }
+    function deferPush(key){
+      try { queuePendingPush(key); } catch(e) {}
+      setTimeout(function(){
+        try {
+          if(!fbReady || !fbDb) return;
+          const v = localStorage.getItem(key);
+          if(v === null) return;
+          cloudPushKey(key, v).then(function(){ try { clearPendingPushKey(key); } catch(e) {} }).catch(function(){});
+        } catch(e) {}
+      }, 40);
+    }
+    // Period key: local + cloud ko merge karo (admin devices)
+    function reconcilePeriodKey(key, remoteVal){
+      try {
+        if(key === storageKey(currentYear, currentMonth) && typeof isAdmin === 'function' && isAdmin() && document.getElementById('code_0')){
+          savePeriod({ silent: true }); // screen pe likha but abhi save na hua ho to pehle save
+        }
+      } catch(e) {}
+      const localVal = localStorage.getItem(key);
+      if(!localVal){ syncSet(key, remoteVal); try { clearPendingPushKey(key); } catch(e) {} return true; }
+      const merged = mergePeriodStrings(localVal, remoteVal);
+      if(!merged) return false;
+      const cm = canonPeriod(merged), cl = canonPeriod(localVal), cr = canonPeriod(remoteVal);
+      let changedLocal = false;
+      if(cm !== cl){ syncSet(key, merged); changedLocal = true; }
+      if(cm !== cr) deferPush(key); // local me kuch zyada tha — cloud/baki devices tak bhejo
+      else { try { clearPendingPushKey(key); } catch(e) {} }
+      return changedLocal;
+    }
+
+    function loadFirebaseSdk(){
+      function add(src){
+        return new Promise(function(res, rej){
+          const s = document.createElement('script');
+          s.src = src; s.onload = function(){ res(); }; s.onerror = function(){ rej(new Error('sdk load fail')); };
+          document.head.appendChild(s);
+        });
+      }
+      return add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js')
+        .then(function(){ return add('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js'); });
+    }
+    // Net aate hi / app khulte hi / sync toot jaye to apne aap dobara connect
+    function ensureSyncAlive(){
+      try {
+        if(typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if(!getFirebaseConfig() || !getOfficeId()) return;
+        if(fbReady && fbDb){
+          if(getPendingPushSet().size) flushPendingPushes().catch(function(){});
+          return;
+        }
+        if(window._fbInitBusy) return;
+        window._fbInitBusy = true;
+        const pre = (typeof firebase === 'undefined') ? loadFirebaseSdk() : Promise.resolve();
+        pre.then(function(){ return initFirebaseSync(); })
+          .catch(function(e){ console.error('reconnect', e); })
+          .then(function(){ window._fbInitBusy = false; });
+      } catch(e) { window._fbInitBusy = false; }
+    }
+    // "Sab devices par bhejo" — admin button: apna sab data merge karke cloud pe, aur cloud ka sab yahan
+    function syncNowAll(){
+      if(!fbReady || !fbDb){
+        showStatus('Sync connect ho raha hai… net check karo', true);
+        ensureSyncAlive();
+        return;
+      }
+      setSyncUI('Syncing…', true);
+      try { if(document.getElementById('code_0') && isAdmin()) savePeriod({ silent: true }); } catch(e) {}
+      flushPendingPushes()
+        .then(function(){ return manualCloudPullQuiet(); })
+        .then(function(){ return (typeof isAdmin === 'function' && isAdmin()) ? cloudPushAllLocal() : 0; })
+        .then(function(){ return manualCloudPullQuiet(); })
+        .then(function(){
+          try { data = loadPeriod(currentYear, currentMonth); renderTablePreserveFocus(); } catch(e) {}
+          showStatus('Sync complete ✓ — sab devices par data merge ho gaya');
+          setSyncUI('On · Office: ' + getOfficeId() + ' · Realtime sync ✓', true);
+          updatePendingBadge();
+        })
+        .catch(function(e){
+          showStatus('Sync fail: ' + (e && e.message ? e.message : e), true);
+          setSyncUI('On · Office: ' + getOfficeId() + ' · sync error', false);
+        });
+    }
+    function updatePendingBadge(){
+      const el = document.getElementById('offlineBar');
+      if(!el) return;
+      let n = 0;
+      try { n = getPendingPushSet().size; } catch(e) {}
+      const hasCfg = !!(getFirebaseConfig() && getOfficeId());
+      const off = (typeof navigator !== 'undefined' && navigator.onLine === false);
+      if(!hasCfg){ el.style.display = 'none'; return; }
+      if(off){
+        el.style.display = 'block';
+        el.textContent = '📴 Net band — data is device me safe hai' + (n ? (' (' + n + ' month bhejna baaki)') : '') + ', net aate hi apne aap sab devices par sync ho jayega.';
+        el.style.background = '#fffaf0'; el.style.color = '#975a16';
+      } else if(n > 0){
+        el.style.display = 'block';
+        el.textContent = '⏳ ' + n + ' month ka change cloud pe bhejna baaki — sync ho raha hai…';
+        el.style.background = '#fffaf0'; el.style.color = '#975a16';
+      } else if(!fbReady){
+        el.style.display = 'block';
+        el.textContent = '🔄 Cloud se connect ho raha hai…';
+        el.style.background = '#ebf8ff'; el.style.color = '#2b6cb0';
+      } else {
+        el.style.display = 'none';
+      }
+    }
 
     function pendingPushKey(){ return 'att_pending_push_keys'; }
     function clearPendingPushKey(key){
@@ -4879,7 +5232,7 @@ function saveRates(){
       } catch(e){ localT = 0; }
 
       if(remoteVal == null || remoteVal === ''){
-        if(localVal){ try { cloudPushKey(key, localVal); } catch(e) {} }
+        if(localVal){ deferPush(key); }
         return false;
       }
       if(!localVal){
@@ -4909,6 +5262,11 @@ function saveRates(){
         }
       } catch(e) {}
 
+      // v2: attendance period = cell-level merge (admin devices)
+      if(isAttendancePeriodKey(key)){
+        return reconcilePeriodKey(key, String(remoteVal));
+      }
+
       // Admin offline pending / local newer → UNION merge with remote, then push
       if(pending || localT >= remoteT){
         if(isAttendancePeriodKey(key) && remoteScore > 0){
@@ -4916,11 +5274,11 @@ function saveRates(){
           if(merged){
             if(typeof safeLocalSet === 'function') safeLocalSet(key, merged);
             else try { localStorage.setItem(key, merged); } catch(e) {}
-            try { cloudPushKey(key, merged); } catch(e) {}
+            deferPush(key);
             return true; // UI refresh — dono devices ka data mila
           }
         }
-        try { cloudPushKey(key, localVal); } catch(e) {}
+        deferPush(key);
         return false;
       }
       // Remote newer — UNION merge so local offline cells na khoon, phir apply
@@ -4933,7 +5291,7 @@ function saveRates(){
             try { clearPendingPushKey(key); } catch(e) {}
             try { if(typeof liveSyncTimer !== 'undefined' && liveSyncTimer){ clearTimeout(liveSyncTimer); liveSyncTimer = null; } } catch(e) {}
             // push merged so other devices get union too
-            try { if(typeof isAdmin === 'function' && isAdmin()) cloudPushKey(key, merged); } catch(e) {}
+            try { if(typeof isAdmin === 'function' && isAdmin()) deferPush(key); } catch(e) {}
             return true;
           }
         }
@@ -4943,7 +5301,7 @@ function saveRates(){
         try { if(typeof liveSyncTimer !== 'undefined' && liveSyncTimer){ clearTimeout(liveSyncTimer); liveSyncTimer = null; } } catch(e) {}
         return true;
       }
-      try { cloudPushKey(key, localVal); } catch(e) {}
+      deferPush(key);
       return false;
     }
 
@@ -5109,6 +5467,14 @@ function saveRates(){
         return ref.set({ v: str, t: t }, { merge: true });
       };
 
+      if(isAttendancePeriodKey(key) && !isEmployee()){
+        return pushPeriodKey(key).catch(function(e){
+          console.error('cloud push', key, e);
+          queuePendingPush(key);
+          throw e;
+        });
+      }
+
       if(isAttendancePeriodKey(key)){
         return ref.get().then(function(doc){
           const remote = doc.exists ? (doc.data() || {}) : {};
@@ -5198,7 +5564,7 @@ function saveRates(){
       }
 
       return doSet(valStr, localT)
-        .catch(function(e){ console.error('cloud push', key, e); queuePendingPush(key); });
+        .catch(function(e){ console.error('cloud push', key, e); queuePendingPush(key); throw e; });
     }
 
 
@@ -5303,7 +5669,20 @@ function saveRates(){
     renderTable();
     try { initFirebaseSync(); } catch(e) { console.error(e); }
     try {
-      window.addEventListener('online', function(){ try { onAppOnline(); } catch(e) {} });
+      window.addEventListener('online', function(){
+        try { if(fbReady && fbDb) onAppOnline(); else ensureSyncAlive(); } catch(e) {}
+        try { updatePendingBadge(); } catch(e) {}
+      });
+      window.addEventListener('offline', function(){ try { updatePendingBadge(); } catch(e) {} });
+      document.addEventListener('visibilitychange', function(){
+        if(document.visibilityState === 'visible'){
+          try { if(fbReady && fbDb){ if(getPendingPushSet().size) flushPendingPushes().catch(function(){}); } else ensureSyncAlive(); } catch(e) {}
+        }
+      });
+      window.addEventListener('focus', function(){ try { ensureSyncAlive(); } catch(e) {} });
+      setInterval(function(){ try { ensureSyncAlive(); updatePendingBadge(); } catch(e) {} }, 15000);
+      setInterval(function(){ try { updatePendingBadge(); } catch(e) {} }, 3000);
+      setTimeout(function(){ try { updatePendingBadge(); } catch(e) {} }, 1500);
       if(navigator.onLine && fbReady){ setTimeout(function(){ try { flushPendingPushes(); } catch(e) {} }, 2000); }
     } catch(e) {}
     try { autoFillTodayPresent(false); } catch(e) {}
