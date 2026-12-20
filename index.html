@@ -61,6 +61,33 @@
     table.att th.day-header { min-width: 18px; font-size: 0.78rem; font-weight: 700; padding: 4px 2px; }
     table.att thead tr:first-child th.day-header { font-size: 0.8rem; }
     table.att thead tr:nth-child(2) th.day-header { font-size: 0.72rem; }
+    /* Sunday headers — red */
+    table.att th.day-header.day-sunday { background: #c53030 !important; color: #fff !important; }
+    table.att thead tr:nth-child(2) th.day-header.day-sunday { background: #c53030 !important; color: #fff !important; }
+    /* Indian holiday / festival headers */
+    table.att th.day-header.day-holiday { background: #d69e2e !important; color: #1a202c !important; position: relative; cursor: help; }
+    table.att thead tr:nth-child(2) th.day-header.day-holiday { background: #d69e2e !important; color: #1a202c !important; }
+    table.att th.day-header.day-sunday.day-holiday { background: linear-gradient(135deg, #c53030 50%, #d69e2e 50%) !important; color: #fff !important; }
+    /* Tooltip for holiday (hover + mobile tap) */
+    table.att th.day-header.day-holiday[data-tip]:hover::after,
+    table.att th.day-header.day-holiday[data-tip]:active::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1a202c;
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+      z-index: 20;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+      margin-bottom: 4px;
+    }
     table.att td.name-cell { text-align: left; padding: 2px 4px; width: 100px; min-width: 90px; max-width: 120px; background: #e6fffa; font-weight: 500; font-size: 0.68rem; vertical-align: middle; height: 38px; }
     table.att td.code-cell { width: 48px; min-width: 44px; max-width: 52px; background: #ebf8ff; font-weight: 600; font-size: 0.72rem; vertical-align: middle; height: 38px; }
     table.att td { vertical-align: middle; height: 38px; }
@@ -166,6 +193,9 @@
     .att-cell { position: relative; }
     .att-cell.has-note::after { content: ''; position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: #d69e2e; border: 1px solid #fff; pointer-events: none; z-index: 2; }
     .att-cell.has-note { box-shadow: inset 0 0 0 1px rgba(214,158,46,0.35); }
+    /* Employee issue report — red dot so admin clearly sees */
+    .att-cell.has-emp-report::after { background: #c53030 !important; }
+    .att-cell.has-emp-report { box-shadow: inset 0 0 0 2px rgba(197,48,48,0.45); }
     /* sirf note wali cell — khali title se black box mat dikhao */
     .att-cell.has-note:hover::before,
     .att-cell.has-note:focus-within::before {
@@ -355,6 +385,7 @@
         <button class="btn btn-primary" onclick="saveData()">Save (Alt+S)</button>
         <button class="btn btn-outline" onclick="autoFillTodayPresent(true)">✅ Khaali Din P Bharo (Alt+K)</button>
         <button class="btn btn-outline" id="btnUnlock" style="display:none;" onclick="unlockMonth()">Unlock (Password) (Alt+U)</button>
+        <button class="btn btn-outline" id="btnReportIssue" style="display:none;border-color:#c53030;color:#c53030;" onclick="openEmployeeIssueReport()">⚠️ Attendance Issue Report</button>
         <span id="lockBadge" style="display:none;margin-left:6px;padding:4px 10px;background:#c53030;color:#fff;border-radius:6px;font-size:0.8rem;font-weight:700;">LOCKED</span>
       </div>
       <div class="table-wrap">
@@ -1181,10 +1212,34 @@
       const s = getSession();
       return s && s.role === 'employee' ? String(s.code||'').trim().toUpperCase() : '';
     }
+    function getMyEmpIndex(){
+      if(!isEmployee()) return -1;
+      const my = getMyCode();
+      if(!my) return -1;
+      for(let i=0; i<MAX_EMP; i++){
+        const codeEl = document.getElementById('code_'+i);
+        const c = codeEl ? String(codeEl.value||'').trim().toUpperCase() : '';
+        if(c && c === my) return i;
+        // fallback: data se
+        const e = (data && data.employees && data.employees[i]) ? data.employees[i] : null;
+        if(e && String(e.code||'').trim().toUpperCase() === my) return i;
+      }
+      return -1;
+    }
     function canEditRow(i){
       // Sirf Admin attendance fill kar sake — employee sirf dekh sake
       if(isAdmin()) return true;
       return false;
+    }
+    function isMyEmployeeRow(i){
+      if(!isEmployee()) return false;
+      const my = getMyCode();
+      if(!my) return false;
+      const codeEl = document.getElementById('code_'+i);
+      const c = codeEl ? String(codeEl.value||'').trim().toUpperCase() : '';
+      if(c && c === my) return true;
+      const e = (data && data.employees && data.employees[i]) ? data.employees[i] : null;
+      return !!(e && String(e.code||'').trim().toUpperCase() === my);
     }
 
     function loadEmpPins(){
@@ -1401,7 +1456,7 @@
       });
       // Table cells
       try { applyLockState(); } catch(e) {}
-      // Highlight rows
+      // Highlight rows — employee ke apni row green border
       try {
         for(let i=0; i<MAX_EMP; i++){
           const codeEl = document.getElementById('code_'+i);
@@ -1410,7 +1465,7 @@
           if(!tr) continue;
           tr.classList.remove('row-my-emp', 'row-other-emp');
           if(emp){
-            if(canEditRow(i)) tr.classList.add('row-my-emp');
+            if(isMyEmployeeRow(i)) tr.classList.add('row-my-emp');
             else tr.classList.add('row-other-emp');
           }
         }
@@ -1426,6 +1481,11 @@
             if(c === my){ bulkEmp.value = String(i); break; }
           }
         }
+      } catch(e) {}
+      // Employee issue report button
+      try {
+        const btnRep = document.getElementById('btnReportIssue');
+        if(btnRep) btnRep.style.display = emp ? 'inline-block' : 'none';
       } catch(e) {}
     }
     function ensureLoggedIn(){
@@ -2461,6 +2521,88 @@
     })();
 
     function getDaysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
+
+    // Indian holidays / festivals (fixed + major variable dates for recent years)
+    // Returns map: dayNumber -> "Festival Name" for given year (full) and month (0-11)
+    function getIndianHolidays(year, month){
+      const out = {};
+      // Fixed national / common holidays
+      const fixed = {
+        0: { 1: 'New Year', 26: 'Republic Day' },
+        4: { 1: 'Labour Day' },
+        7: { 15: 'Independence Day' },
+        9: { 2: 'Gandhi Jayanti' },
+        11: { 25: 'Christmas' }
+      };
+      if(fixed[month]){
+        Object.keys(fixed[month]).forEach(function(d){ out[Number(d)] = fixed[month][d]; });
+      }
+      // Variable / major festivals (approx. observed dates; cover 2023–2028)
+      // Format: year -> { month(0-11): { day: name } }
+      const variable = {
+        2023: {
+          2: { 8: 'Holi' },
+          3: { 7: 'Good Friday', 22: 'Eid ul-Fitr' },
+          5: { 29: 'Eid ul-Adha' },
+          7: { 30: 'Raksha Bandhan' },
+          8: { 6: 'Janmashtami', 19: 'Ganesh Chaturthi' },
+          9: { 24: 'Dussehra' },
+          10: { 12: 'Diwali', 27: 'Guru Nanak Jayanti' }
+        },
+        2024: {
+          2: { 25: 'Holi' },
+          3: { 11: 'Eid ul-Fitr', 29: 'Good Friday' },
+          5: { 17: 'Eid ul-Adha' },
+          7: { 19: 'Raksha Bandhan' },
+          8: { 26: 'Janmashtami', 7: 'Ganesh Chaturthi' },
+          9: { 12: 'Dussehra' },
+          10: { 1: 'Diwali', 15: 'Guru Nanak Jayanti' }
+        },
+        2025: {
+          2: { 14: 'Holi' },
+          3: { 18: 'Good Friday', 31: 'Eid ul-Fitr' },
+          5: { 7: 'Eid ul-Adha' },
+          7: { 9: 'Raksha Bandhan' },
+          8: { 16: 'Janmashtami', 27: 'Ganesh Chaturthi' },
+          9: { 2: 'Dussehra' },
+          10: { 20: 'Diwali', 5: 'Guru Nanak Jayanti' }
+        },
+        2026: {
+          2: { 3: 'Holi' },
+          3: { 3: 'Good Friday', 21: 'Eid ul-Fitr' },
+          4: { 27: 'Eid ul-Adha' },
+          7: { 28: 'Raksha Bandhan' },
+          8: { 4: 'Janmashtami', 14: 'Ganesh Chaturthi' },
+          9: { 20: 'Dussehra' },
+          10: { 8: 'Diwali', 24: 'Guru Nanak Jayanti' }
+        },
+        2027: {
+          2: { 22: 'Holi' },
+          3: { 26: 'Good Friday', 10: 'Eid ul-Fitr' },
+          4: { 17: 'Eid ul-Adha' },
+          7: { 17: 'Raksha Bandhan' },
+          8: { 25: 'Janmashtami', 4: 'Ganesh Chaturthi' },
+          9: { 9: 'Dussehra' },
+          10: { 28: 'Diwali', 14: 'Guru Nanak Jayanti' }
+        },
+        2028: {
+          2: { 11: 'Holi' },
+          3: { 14: 'Good Friday', 27: 'Eid ul-Fitr' },
+          5: { 5: 'Eid ul-Adha' },
+          7: { 5: 'Raksha Bandhan' },
+          8: { 13: 'Janmashtami', 23: 'Ganesh Chaturthi' },
+          9: { 27: 'Dussehra' },
+          10: { 17: 'Diwali', 2: 'Guru Nanak Jayanti' }
+        }
+      };
+      if(variable[year] && variable[year][month]){
+        Object.keys(variable[year][month]).forEach(function(d){
+          out[Number(d)] = variable[year][month][d];
+        });
+      }
+      return out;
+    }
+
     function esc(s){ if(s===undefined||s===null) return ''; return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
     function escTextarea(s){ if(s===undefined||s===null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
 
@@ -2612,14 +2754,32 @@
       const rates = loadRatesFor(currentYear, currentMonth);
       const head = document.getElementById('tableHead');
       const body = document.getElementById('tableBody');
+      const holidays = getIndianHolidays(currentYear, currentMonth);
 
       let h1 = '<tr><th rowspan="2">Code</th><th rowspan="2">Emp Name</th><th rowspan="2">Desig.</th>';
-      for(let d=1; d<=days; d++) h1 += '<th class="day-header">'+String(d).padStart(2,'0')+'</th>';
+      for(let d=1; d<=days; d++){
+        const dt = new Date(currentYear, currentMonth, d);
+        const isSun = dt.getDay() === 0;
+        const holName = holidays[d] || '';
+        let cls = 'day-header';
+        if(isSun) cls += ' day-sunday';
+        if(holName) cls += ' day-holiday';
+        const tip = holName ? (isSun ? 'Sunday + ' + holName : holName) : (isSun ? 'Sunday' : '');
+        const titleAttr = tip ? ' title="'+esc(tip)+'" data-tip="'+esc(tip)+'"' : '';
+        h1 += '<th class="'+cls+'"'+titleAttr+'>'+String(d).padStart(2,'0')+'</th>';
+      }
       h1 += '<th rowspan="2">H</th><th rowspan="2">L</th><th rowspan="2">A</th><th rowspan="2">PP</th><th rowspan="2">P</th><th rowspan="2">RATE</th><th rowspan="2">SALARY</th></tr>';
       let h2 = '<tr>';
       for(let d=1; d<=days; d++){
         const dt = new Date(currentYear, currentMonth, d);
-        h2 += '<th class="day-header">'+DAYS_SHORT[dt.getDay()]+'</th>';
+        const isSun = dt.getDay() === 0;
+        const holName = holidays[d] || '';
+        let cls = 'day-header';
+        if(isSun) cls += ' day-sunday';
+        if(holName) cls += ' day-holiday';
+        const tip = holName ? (isSun ? 'Sunday + ' + holName : holName) : (isSun ? 'Sunday' : '');
+        const titleAttr = tip ? ' title="'+esc(tip)+'" data-tip="'+esc(tip)+'"' : '';
+        h2 += '<th class="'+cls+'"'+titleAttr+'>'+DAYS_SHORT[dt.getDay()]+'</th>';
       }
       h2 += '</tr>';
       head.innerHTML = h1 + h2;
@@ -2656,8 +2816,12 @@
           const val = att[d] || '';
           const noteText = (data.notes && data.notes[i] && data.notes[i][d]) ? data.notes[i][d] : '';
           const hasNote = noteText.trim() !== '';
+          const isEmpReport = hasNote && noteText.indexOf('[EMP-REPORT]') === 0;
           const noteTip = hasNote ? esc(noteText) : '';
-          html += '<td class="att-cell'+(hasNote?' has-note':'')+'"'+(hasNote?' title="'+noteTip+'"':'')+' data-emp="'+i+'" data-day="'+d+'" onclick="onAttCellNoteClick(event,'+i+','+d+')">';
+          let cellCls = 'att-cell';
+          if(hasNote) cellCls += ' has-note';
+          if(isEmpReport) cellCls += ' has-emp-report';
+          html += '<td class="'+cellCls+'"'+(hasNote?' title="'+noteTip+'"':'')+' data-emp="'+i+'" data-day="'+d+'" onclick="onAttCellNoteClick(event,'+i+','+d+')">';
           html += '<input class="att-input" id="att_'+i+'_'+d+'" value="'+esc(val)+'" maxlength="5"'+(hasNote?' title="'+noteTip+'"':'')+' ';
           html += 'oninput="normalizeInput(this);updateSummary('+i+');scheduleLiveSync()" onchange="updateSummary('+i+');scheduleLiveSync()" onblur="normalizeInput(this);updateSummary('+i+');scheduleLiveSync()" ';
           html += 'ondblclick="openNotesModal('+i+','+d+')" onkeydown="attCellKeyNav(event,'+i+','+d+')"></td>';
@@ -2817,16 +2981,27 @@
     }
 
     // ----- NOTES -----
-    function canEditNotes(){
-      return isAdmin() && !isMonthLocked(currentYear, currentMonth);
+    function canEditNotes(empIdx){
+      // Admin: unlocked month me kisi bhi employee ke notes
+      if(isAdmin() && !isMonthLocked(currentYear, currentMonth)) return true;
+      // Employee: sirf apni row pe attendance issue / note report kar sakta hai
+      if(isEmployee() && typeof empIdx === 'number' && isMyEmployeeRow(empIdx)) return true;
+      // openNotesModal me general check (empIdx nahi diya)
+      if(isEmployee() && empIdx === undefined){
+        const myIdx = getMyEmpIndex();
+        return myIdx >= 0;
+      }
+      return false;
     }
     function onAttCellNoteClick(ev, empIdx, day){
       // Mobile / locked / employee: note wali cell pe tap → note dikhao
+      // Employee apni empty cell pe bhi report kar sakta (issue flag)
       try {
         const note = (data.notes && data.notes[empIdx] && data.notes[empIdx][day]) ? String(data.notes[empIdx][day]).trim() : '';
-        if(!note) return; // khali cell pe single click ignore (type ke liye)
+        const empCanReport = isEmployee() && isMyEmployeeRow(empIdx);
+        if(!note && !empCanReport) return; // khali + dusre employee = ignore
         // agar input pe typing focus hai aur admin edit kar sakta — note force open mat
-        if(canEditNotes() && ev && ev.target && ev.target.classList && ev.target.classList.contains('att-input')){
+        if(isAdmin() && canEditNotes(empIdx) && ev && ev.target && ev.target.classList && ev.target.classList.contains('att-input')){
           // single click = focus type; note ke liye double-click / peela area
           return;
         }
@@ -2845,21 +3020,35 @@
         o.textContent = String(d).padStart(2,'0') + ' (' + DAYS_SHORT[dt.getDay()] + ')';
         daySel.appendChild(o);
       }
+      // Employee: force own emp index
+      if(isEmployee()){
+        const myIdx = getMyEmpIndex();
+        if(myIdx >= 0) empIdx = myIdx;
+      }
       if(typeof empIdx === 'number') document.getElementById('noteEmpSelect').value = empIdx;
       if(typeof day === 'number') daySel.value = day;
       onNoteEmpOrDayChange();
-      const can = canEditNotes();
+      const targetEmp = parseInt(document.getElementById('noteEmpSelect').value);
+      const can = canEditNotes(targetEmp);
       const ta = document.getElementById('noteText');
       if(ta){
         ta.readOnly = !can;
         ta.style.background = can ? '' : '#f7fafc';
+        if(isEmployee()){
+          ta.placeholder = 'Attendance me koi locha / galat fill hai to yahan likho (admin ko dikhega)...';
+        } else {
+          ta.placeholder = 'e.g. Medical leave, family function...';
+        }
+      }
+      const titleEl = document.querySelector('#notesModal h3');
+      if(titleEl){
+        titleEl.textContent = isEmployee() ? '⚠️ Attendance Issue Report' : '📝 Attendance Note';
       }
       const empSel = document.getElementById('noteEmpSelect');
       const dSel = document.getElementById('noteDaySelect');
-      if(empSel) empSel.disabled = !can;
+      // Employee sirf apni row + date change kar sakta
+      if(empSel) empSel.disabled = isEmployee() || !can;
       if(dSel) dSel.disabled = !can;
-      const saveBtn = document.querySelector('#notesModal .btn-success');
-      const delBtn = document.querySelector('#notesModal .btn-danger, #notesModal button[onclick*="deleteNote"]');
       document.querySelectorAll('#notesModal button').forEach(function(b){
         const t = (b.textContent||'').toLowerCase();
         if(t.indexOf('save') >= 0 || t.indexOf('delete') >= 0){
@@ -2878,6 +3067,19 @@
       const day = parseInt(document.getElementById('noteDaySelect').value);
       const existing = (data.notes && data.notes[empIdx] && data.notes[empIdx][day]) ? data.notes[empIdx][day] : '';
       document.getElementById('noteText').value = existing;
+      // Employee switch karne pe permissions update
+      const can = canEditNotes(empIdx);
+      const ta = document.getElementById('noteText');
+      if(ta){
+        ta.readOnly = !can;
+        ta.style.background = can ? '' : '#f7fafc';
+      }
+      document.querySelectorAll('#notesModal button').forEach(function(b){
+        const t = (b.textContent||'').toLowerCase();
+        if(t.indexOf('save') >= 0 || t.indexOf('delete') >= 0){
+          b.style.display = can ? '' : 'none';
+        }
+      });
       refreshNoteList(empIdx);
     }
 
@@ -2899,13 +3101,22 @@
     }
 
     function saveNoteEntry(){
-      if(!canEditNotes()){
-        showStatus('Note sirf Admin + unlocked month me edit', true);
+      const empIdx = parseInt(document.getElementById('noteEmpSelect').value);
+      if(!canEditNotes(empIdx)){
+        showStatus(isEmployee() ? 'Sirf apni attendance pe issue report kar sakte ho' : 'Note sirf Admin + unlocked month me edit', true);
         return;
       }
-      const empIdx = parseInt(document.getElementById('noteEmpSelect').value);
+      // Employee lock month me bhi report kar sake (admin dekh le)
+      if(isAdmin() && isMonthLocked(currentYear, currentMonth)){
+        showStatus('Month LOCKED hai. Pehle Unlock karo.', true);
+        return;
+      }
       const day = parseInt(document.getElementById('noteDaySelect').value);
-      const text = document.getElementById('noteText').value.trim();
+      let text = document.getElementById('noteText').value.trim();
+      // Employee report pe clear marker taaki admin ko dikhe
+      if(isEmployee() && text && text.indexOf('[EMP-REPORT]') !== 0){
+        text = '[EMP-REPORT] ' + text;
+      }
       if(!data.notes) data.notes = {};
       if(!data.notes[empIdx]) data.notes[empIdx] = {};
       if(text === ''){
@@ -2919,12 +3130,31 @@
       renderTable();
       try { refreshNoteList(empIdx); } catch(e) {}
       closeNotesModal();
-      showStatus('Note saved ✓' + (fbReady ? ' (+ cloud)' : ' (offline — net ON pe sync)'));
+      showStatus((isEmployee() ? 'Issue report save ✓' : 'Note saved ✓') + (fbReady ? ' (+ cloud)' : ' (offline — net ON pe sync)'));
     }
 
     function deleteNoteEntry(){
       document.getElementById('noteText').value = '';
       saveNoteEntry();
+    }
+
+    // Employee: apni attendance pe issue report (admin ko note dikhega)
+    function openEmployeeIssueReport(){
+      if(!isEmployee()){
+        showStatus('Ye option sirf Employee login me hai', true);
+        return;
+      }
+      const myIdx = getMyEmpIndex();
+      if(myIdx < 0){
+        showStatus('Aapka employee code is month me nahi mila', true);
+        return;
+      }
+      const today = new Date();
+      let day = 1;
+      if(today.getFullYear() === currentYear && today.getMonth() === currentMonth){
+        day = today.getDate();
+      }
+      openNotesModal(myIdx, day);
     }
 
     function refreshBulkFillDates(){
