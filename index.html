@@ -268,6 +268,7 @@
       -webkit-tap-highlight-color: transparent !important;
     }
 
+    table.att input.att-input.conf-cell { box-shadow: inset 0 0 0 3px #ed8936 !important; }
     </style>
 </head>
 <body>
@@ -341,6 +342,7 @@
       <button class="btn" style="margin-left:4px;padding:3px 10px;font-size:0.75rem;" onclick="syncNowAll()">🔄 Sync Now (sab devices)</button>
     </div>
     <div id="offlineBar" style="display:none;padding:6px 16px;font-size:0.8rem;border-bottom:1px solid #eee;"></div>
+    <div id="conflictBar" style="display:none;padding:6px 16px;font-size:0.82rem;background:#fffaf0;color:#9c4221;border-bottom:1px solid #fbd38d;"></div>
 
     <!-- TAB: Attendance -->
     <div id="tab-att" class="tab-panel active">
@@ -744,7 +746,7 @@
       return '{' + Object.keys(o).sort().map(function(k){ return JSON.stringify(k) + ':' + _stableStr(o[k]); }).join(',') + '}';
     }
     function _periodToModel(p){
-      const m = { order: [], emp: {}, cells: {}, notes: {}, ct: {}, et: {}, dt: {} };
+      const m = { order: [], emp: {}, cells: {}, notes: {}, ct: {}, et: {}, dt: {}, cf: [] };
       if(!p || typeof p !== 'object') return m;
       const emps = Array.isArray(p.employees) ? p.employees : [];
       for(let i = 0; i < emps.length; i++){
@@ -767,10 +769,12 @@
         Object.keys(nts).forEach(function(d){ if(_isFilled(nts[d])) m.notes[k][d] = nts[d]; });
       }
       m.ct = _clone(p._ct); m.et = _clone(p._et); m.dt = _clone(p._dt);
+      m.cf = Array.isArray(p._cf) ? p._cf.slice() : [];
       return m;
     }
     function _modelToPeriod(m, updatedAt){
       const out = { employees: [], attendance: {}, notes: {}, _ct: m.ct, _et: m.et, _dt: m.dt, _updatedAt: updatedAt || Date.now() };
+      if(m.cf && m.cf.length) out._cf = m.cf;
       m.order.forEach(function(k, i){
         out.employees.push(m.emp[k]);
         out.attendance[i] = m.cells[k] || {};
@@ -789,14 +793,15 @@
       let p = s;
       if(typeof s === 'string'){ try { p = JSON.parse(s); } catch(e){ return 'ERR:' + s; } }
       const m = _periodToModel(p);
-      return _stableStr({ e: m.emp, c: m.cells, n: m.notes, ct: m.ct, et: m.et, dt: m.dt });
+      return _stableStr({ e: m.emp, c: m.cells, n: m.notes, ct: m.ct, et: m.et, dt: m.dt, cf: m.cf.map(function(x){ return x && x.id; }).sort() });
     }
     // order: remote (cloud) order pehle, phir local ke naye employees
     function mergePeriodObjs(L, R){
       const mL = _periodToModel(L), mR = _periodToModel(R);
       const keys = [], seen = {};
       mR.order.concat(mL.order).forEach(function(k){ if(!seen[k]){ seen[k] = 1; keys.push(k); } });
-      const out = { order: [], emp: {}, cells: {}, notes: {}, ct: {}, et: {}, dt: {} };
+      const out = { order: [], emp: {}, cells: {}, notes: {}, ct: {}, et: {}, dt: {}, cf: [] };
+      (function(){ const have = {}, all = []; mL.cf.concat(mR.cf).forEach(function(x){ if(x && x.id && !have[x.id]){ have[x.id] = 1; all.push(x); } }); out.cf = _trimCf(all); })();
       const nowPrune = Date.now() - 120 * 24 * 3600 * 1000;
       // tombstones: sab rakho (purane 120 din se pehle wale chhod ke)
       [mL.dt, mR.dt].forEach(function(dd){
@@ -895,6 +900,7 @@
       Object.keys(dt).forEach(function(k){ if(dt[k] < prune) delete dt[k]; });
       // N ki apni shape (blank slots wagairah) jaisi hai waisi rakho — sirf timestamps jodo
       N._ct = ct; N._et = et; N._dt = dt;
+      if(O && Array.isArray(O._cf)) N._cf = O._cf;
       return JSON.stringify(N);
     }
     window.__noStamp = false;
@@ -2677,6 +2683,7 @@
           if(nel && nel.tagName === 'TEXTAREA') autoGrowName(nel);
         }
       } catch(e) {}
+      try { markConflictCells(); } catch(e) {}
     }
 
 
@@ -4977,7 +4984,7 @@ function saveRates(){
           if(cur === null){ mergedStr = null; return; }
           const remote = doc.exists ? (doc.data() || {}) : null;
           const remoteStr = (remote && typeof remote.v !== 'undefined') ? String(remote.v) : null;
-          const merged = remoteStr ? (mergePeriodStrings(cur, remoteStr) || cur) : cur;
+          const merged = remoteStr ? (mergeWithConflicts(key, cur, remoteStr) || cur) : cur;
           mergedStr = merged;
           if(remoteStr && canonPeriod(merged) === canonPeriod(remoteStr)) return; // cloud pe pehle se sab hai
           tx.set(ref, { v: merged, t: Date.now() });
@@ -4985,6 +4992,8 @@ function saveRates(){
       });
       return _withTimeout(run, 20000).then(function(){
         if(mergedStr){
+          setConfBase(key, mergedStr);
+          ingestConflicts(mergedStr);
           const cur = localStorage.getItem(key);
           if(cur === null || canonPeriod(cur) !== canonPeriod(mergedStr)){
             syncSet(key, mergedStr);
@@ -5012,14 +5021,15 @@ function saveRates(){
         }
       } catch(e) {}
       const localVal = localStorage.getItem(key);
-      if(!localVal){ syncSet(key, remoteVal); try { clearPendingPushKey(key); } catch(e) {} return true; }
-      const merged = mergePeriodStrings(localVal, remoteVal);
+      if(!localVal){ syncSet(key, remoteVal); setConfBase(key, remoteVal); ingestConflicts(remoteVal); try { clearPendingPushKey(key); } catch(e) {} return true; }
+      const merged = mergeWithConflicts(key, localVal, remoteVal);
       if(!merged) return false;
       const cm = canonPeriod(merged), cl = canonPeriod(localVal), cr = canonPeriod(remoteVal);
       let changedLocal = false;
       if(cm !== cl){ syncSet(key, merged); changedLocal = true; }
+      ingestConflicts(merged);
       if(cm !== cr) deferPush(key); // local me kuch zyada tha — cloud/baki devices tak bhejo
-      else { try { clearPendingPushKey(key); } catch(e) {} }
+      else { setConfBase(key, merged); try { clearPendingPushKey(key); } catch(e) {} }
       return changedLocal;
     }
 
@@ -5098,6 +5108,175 @@ function saveRates(){
       } else {
         el.style.display = 'none';
       }
+    }
+
+    // ---------- Conflict warning (same cell par 2 devices ki alag value) ----------
+    function _loadJson(k, def){ try { const v = JSON.parse(localStorage.getItem(k)); return (v === null || v === undefined) ? def : v; } catch(e){ return def; } }
+    function _saveJson(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} }
+    function _cellVal(m, k, d){ const o = (m.cells[k] || {}); return _isFilled(o[d]) ? String(o[d]).trim() : ''; }
+    function setConfBase(key, str){ try { localStorage.setItem('conf_base_' + key, str); } catch(e) {} }
+    function _trimCf(arr){
+      const cut = Date.now() - 14 * 24 * 3600 * 1000;
+      return arr.filter(function(x){ return x && x.id && (Number(x.at) || 0) >= cut; })
+        .sort(function(a, b){ return (Number(b.at) || 0) - (Number(a.at) || 0); }).slice(0, 40);
+    }
+    // merge + (admin ho to) conflicts pakdo. 3-way: base (last synced) vs local vs remote
+    function mergeWithConflicts(key, localStr, remoteStr){
+      let L = null, R = null;
+      try { L = localStr ? JSON.parse(localStr) : null; } catch(e){ L = null; }
+      try { R = remoteStr ? JSON.parse(remoteStr) : null; } catch(e){ R = null; }
+      if(!L || !R) return mergePeriodStrings(localStr, remoteStr);
+      const merged = mergePeriodObjs(L, R);
+      try {
+        if(typeof isAdmin === 'function' && isAdmin()){
+          const baseStr = localStorage.getItem('conf_base_' + key);
+          if(baseStr){
+            const mB = _periodToModel(JSON.parse(baseStr)), mL = _periodToModel(L), mR = _periodToModel(R), mM = _periodToModel(merged);
+            const found = [];
+            mL.order.forEach(function(k){
+              if(!mR.emp[k] || !mM.emp[k]) return;
+              const days = {};
+              [mB.cells[k], mL.cells[k], mR.cells[k]].forEach(function(o){ if(o) Object.keys(o).forEach(function(d){ days[d] = 1; }); });
+              Object.keys(days).forEach(function(d){
+                const vb = _cellVal(mB, k, d), vl = _cellVal(mL, k, d), vr = _cellVal(mR, k, d);
+                if(vl !== vb && vr !== vb && vl !== vr){
+                  const kept = _cellVal(mM, k, d);
+                  if(kept !== vl && kept !== vr) return;
+                  const lost = (kept === vl) ? vr : vl;
+                  const tk = ((kept === vl ? mL.ct[k] : mR.ct[k]) || {})[d] || 0;
+                  const tl = ((kept === vl ? mR.ct[k] : mL.ct[k]) || {})[d] || 0;
+                  found.push({ id: key + '|' + k + '|' + d + '|' + kept + '|' + lost, key: key, ek: k, code: mM.emp[k].code, name: mM.emp[k].name, d: d, kept: kept, lost: lost, tk: tk, tl: tl, at: Date.now() });
+                }
+              });
+            });
+            if(found.length){
+              const have = {};
+              merged._cf = (merged._cf || []).slice();
+              merged._cf.forEach(function(x){ have[x.id] = 1; });
+              found.forEach(function(f){ if(!have[f.id]) merged._cf.push(f); });
+              merged._cf = _trimCf(merged._cf);
+            }
+          }
+        }
+      } catch(e) { console.error('conflict detect', e); }
+      return JSON.stringify(merged);
+    }
+    function ingestConflicts(periodStr){
+      try {
+        if(typeof isAdmin !== 'function' || !isAdmin()) return;
+        let p; try { p = JSON.parse(periodStr); } catch(e){ return; }
+        const cf = p && p._cf;
+        if(!Array.isArray(cf) || !cf.length) return;
+        const seen = _loadJson('conf_seen', []);
+        const list = _loadJson('conf_list', []);
+        const m = _periodToModel(p);
+        let changed = false;
+        cf.forEach(function(c){
+          if(!c || !c.id || seen.indexOf(c.id) >= 0) return;
+          seen.push(c.id); changed = true;
+          if(_cellVal(m, c.ek, c.d) !== c.kept) return; // ab cell badal chuki
+          list.push(c);
+        });
+        if(changed){
+          _saveJson('conf_seen', seen.slice(-600));
+          _saveJson('conf_list', list.slice(-100));
+          updateConflictBar();
+          setTimeout(function(){ try { markConflictCells(); } catch(e) {} }, 700); // screen refresh hone ke baad
+        }
+      } catch(e) { console.error('ingest', e); }
+    }
+    function updateConflictBar(){
+      const el = document.getElementById('conflictBar');
+      if(!el) return;
+      let n = 0;
+      try { n = (typeof isAdmin === 'function' && isAdmin() && getSession()) ? _loadJson('conf_list', []).length : 0; } catch(e) {}
+      if(!n){ el.style.display = 'none'; return; }
+      el.style.display = 'block';
+      el.innerHTML = '⚠ <b>' + n + ' cell me conflict hua</b> — 2 devices ne ek hi cell me alag value bhari thi. ' +
+        '<button class="btn btn-outline" style="margin-left:6px;padding:3px 10px;font-size:0.75rem;" onclick="openConflictModal()">Dekho</button>';
+    }
+    function markConflictCells(){
+      document.querySelectorAll('input.conf-cell').forEach(function(el){ el.classList.remove('conf-cell'); });
+      if(typeof isAdmin !== 'function' || !isAdmin()) return;
+      const pk = storageKey(currentYear, currentMonth);
+      let list = _loadJson('conf_list', []);
+      const keep = [];
+      list.forEach(function(c){
+        if(c.key !== pk){ keep.push(c); return; }
+        let idx = -1;
+        const emps = (data && data.employees) || [];
+        for(let i = 0; i < emps.length; i++){ if(_ekeyOf(emps[i]) === c.ek){ idx = i; break; } }
+        const el = idx >= 0 ? document.getElementById('att_' + idx + '_' + c.d) : null;
+        if(!el){ keep.push(c); return; }
+        if(String(el.value || '').trim().toUpperCase() !== String(c.kept || '').trim().toUpperCase()) return; // admin ne khud badal di — resolved
+        el.classList.add('conf-cell');
+        el.title = '⚠ Conflict: rakhi gayi "' + (c.kept || 'khaali') + '", doosre device ki "' + (c.lost || 'khaali') + '" thi';
+        keep.push(c);
+      });
+      if(keep.length !== list.length){ _saveJson('conf_list', keep); updateConflictBar(); }
+    }
+    function _fmtT(t){
+      if(!t) return '-';
+      try { return new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch(e){ return '-'; }
+    }
+    function openConflictModal(){
+      closeConflictModal();
+      const list = _loadJson('conf_list', []).slice().sort(function(a, b){ return (Number(b.at) || 0) - (Number(a.at) || 0); });
+      const ov = document.createElement('div');
+      ov.id = 'conflictModal';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;';
+      let h = '<div style="background:#fff;border-radius:10px;max-width:560px;width:100%;max-height:85vh;overflow:auto;padding:14px 16px;font-size:0.9rem;">';
+      h += '<div style="font-weight:700;font-size:1rem;margin-bottom:8px;">⚠ Conflict list</div>';
+      if(!list.length) h += '<div>Koi conflict nahi hai ✓</div>';
+      list.forEach(function(c){
+        const mm = /^att_(\d+)_(\d+)$/.exec(c.key || '');
+        const when = mm ? (c.d + ' ' + MONTHS[Number(mm[2])] + ' ' + mm[1]) : ('Din ' + c.d);
+        h += '<div style="border:1px solid #fbd38d;background:#fffaf0;border-radius:8px;padding:8px 10px;margin-bottom:8px;">';
+        h += '<div><b>' + esc(c.name || c.code || '') + '</b>' + (c.code ? ' (' + esc(c.code) + ')' : '') + ' · ' + esc(when) + '</div>';
+        h += '<div style="margin-top:3px;">Rakhi gayi: <b>' + esc(c.kept || 'khaali') + '</b> <span style="color:#718096">(edit: ' + _fmtT(c.tk) + ')</span></div>';
+        h += '<div>Doosre device ki: <b>' + esc(c.lost || 'khaali') + '</b> <span style="color:#718096">(edit: ' + _fmtT(c.tl) + ')</span></div>';
+        h += '<div style="margin-top:6px;"><button class="btn" style="padding:3px 10px;font-size:0.78rem;" data-cid="' + esc(c.id) + '" onclick="restoreConflict(this.dataset.cid)">Purani value wapas karo</button> ';
+        h += '<button class="btn btn-outline" style="padding:3px 10px;font-size:0.78rem;" data-cid="' + esc(c.id) + '" onclick="dismissConflict(this.dataset.cid)">Theek hai</button></div>';
+        h += '</div>';
+      });
+      h += '<div style="text-align:right;margin-top:6px;">';
+      if(list.length) h += '<button class="btn btn-outline" style="padding:4px 12px;" onclick="dismissAllConflicts()">Sab Theek hai</button> ';
+      h += '<button class="btn" style="padding:4px 12px;" onclick="closeConflictModal()">Band karo</button></div></div>';
+      ov.innerHTML = h;
+      ov.addEventListener('click', function(e){ if(e.target === ov) closeConflictModal(); });
+      document.body.appendChild(ov);
+    }
+    function closeConflictModal(){ const m = document.getElementById('conflictModal'); if(m) m.remove(); }
+    function _removeConflict(id){
+      _saveJson('conf_list', _loadJson('conf_list', []).filter(function(c){ return c.id !== id; }));
+      updateConflictBar();
+      try { markConflictCells(); } catch(e) {}
+    }
+    function dismissConflict(id){ _removeConflict(id); openConflictModal(); }
+    function dismissAllConflicts(){ _saveJson('conf_list', []); updateConflictBar(); try { markConflictCells(); } catch(e) {} closeConflictModal(); }
+    function restoreConflict(id){
+      const c = _loadJson('conf_list', []).filter(function(x){ return x.id === id; })[0];
+      if(!c) return;
+      const mm = /^att_(\d+)_(\d+)$/.exec(c.key || '');
+      if(mm && isMonthLocked(Number(mm[1]), Number(mm[2]))){ showStatus('Month LOCKED hai — pehle Unlock karo', true); return; }
+      try {
+        if(c.key === storageKey(currentYear, currentMonth) && document.getElementById('code_0')) savePeriod({ silent: true });
+        const raw = localStorage.getItem(c.key);
+        const p = raw ? JSON.parse(raw) : null;
+        let idx = -1;
+        if(p && Array.isArray(p.employees)){ for(let i = 0; i < p.employees.length; i++){ if(_ekeyOf(p.employees[i]) === c.ek){ idx = i; break; } } }
+        if(idx < 0){ showStatus('Ye employee ab list me nahi hai', true); _removeConflict(id); openConflictModal(); return; }
+        if(!p.attendance) p.attendance = {};
+        if(!p.attendance[idx]) p.attendance[idx] = {};
+        if(c.lost) p.attendance[idx][c.d] = c.lost; else delete p.attendance[idx][c.d];
+        p._updatedAt = Date.now();
+        localStorage.setItem(c.key, JSON.stringify(p)); // naya edit → sab devices par jayega
+        try { afterLocalWrite(c.key); } catch(e) {}
+        if(c.key === storageKey(currentYear, currentMonth)){ data = loadPeriod(currentYear, currentMonth); renderTablePreserveFocus(); }
+        showStatus('Purani value wapas ho gayi ✓ — sab devices par sync hogi');
+      } catch(e){ console.error(e); showStatus('Wapas karne me dikkat', true); return; }
+      _removeConflict(id);
+      openConflictModal();
     }
 
     function pendingPushKey(){ return 'att_pending_push_keys'; }
@@ -5681,7 +5860,8 @@ function saveRates(){
       });
       window.addEventListener('focus', function(){ try { ensureSyncAlive(); } catch(e) {} });
       setInterval(function(){ try { ensureSyncAlive(); updatePendingBadge(); } catch(e) {} }, 15000);
-      setInterval(function(){ try { updatePendingBadge(); } catch(e) {} }, 3000);
+      setInterval(function(){ try { updatePendingBadge(); updateConflictBar(); } catch(e) {} }, 3000);
+      setTimeout(function(){ try { if(typeof isAdmin === 'function' && isAdmin()){ for(let i=0;i<localStorage.length;i++){ const k = localStorage.key(i); if(isAttendancePeriodKey(k)) ingestConflicts(localStorage.getItem(k)); } } updateConflictBar(); } catch(e) {} }, 2500);
       setTimeout(function(){ try { updatePendingBadge(); } catch(e) {} }, 1500);
       if(navigator.onLine && fbReady){ setTimeout(function(){ try { flushPendingPushes(); } catch(e) {} }, 2000); }
     } catch(e) {}
