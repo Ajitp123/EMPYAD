@@ -61,33 +61,6 @@
     table.att th.day-header { min-width: 18px; font-size: 0.78rem; font-weight: 700; padding: 4px 2px; }
     table.att thead tr:first-child th.day-header { font-size: 0.8rem; }
     table.att thead tr:nth-child(2) th.day-header { font-size: 0.72rem; }
-    /* Sunday headers — red */
-    table.att th.day-header.day-sunday { background: #c53030 !important; color: #fff !important; }
-    table.att thead tr:nth-child(2) th.day-header.day-sunday { background: #c53030 !important; color: #fff !important; }
-    /* Indian holiday / festival headers */
-    table.att th.day-header.day-holiday { background: #d69e2e !important; color: #1a202c !important; position: relative; cursor: help; }
-    table.att thead tr:nth-child(2) th.day-header.day-holiday { background: #d69e2e !important; color: #1a202c !important; }
-    table.att th.day-header.day-sunday.day-holiday { background: linear-gradient(135deg, #c53030 50%, #d69e2e 50%) !important; color: #fff !important; }
-    /* Tooltip for holiday (hover + mobile tap) */
-    table.att th.day-header.day-holiday[data-tip]:hover::after,
-    table.att th.day-header.day-holiday[data-tip]:active::after {
-      content: attr(data-tip);
-      position: absolute;
-      bottom: 100%;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #1a202c;
-      color: #fff;
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 0.72rem;
-      font-weight: 600;
-      white-space: nowrap;
-      z-index: 20;
-      pointer-events: none;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
-      margin-bottom: 4px;
-    }
     table.att td.name-cell { text-align: left; padding: 2px 4px; width: 100px; min-width: 90px; max-width: 120px; background: #e6fffa; font-weight: 500; font-size: 0.68rem; vertical-align: middle; height: 38px; }
     table.att td.code-cell { width: 48px; min-width: 44px; max-width: 52px; background: #ebf8ff; font-weight: 600; font-size: 0.72rem; vertical-align: middle; height: 38px; }
     table.att td { vertical-align: middle; height: 38px; }
@@ -193,9 +166,6 @@
     .att-cell { position: relative; }
     .att-cell.has-note::after { content: ''; position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: #d69e2e; border: 1px solid #fff; pointer-events: none; z-index: 2; }
     .att-cell.has-note { box-shadow: inset 0 0 0 1px rgba(214,158,46,0.35); }
-    /* Employee issue report — red dot so admin clearly sees */
-    .att-cell.has-emp-report::after { background: #c53030 !important; }
-    .att-cell.has-emp-report { box-shadow: inset 0 0 0 2px rgba(197,48,48,0.45); }
     /* sirf note wali cell — khali title se black box mat dikhao */
     .att-cell.has-note:hover::before,
     .att-cell.has-note:focus-within::before {
@@ -299,6 +269,28 @@
     }
 
     table.att input.att-input.conf-cell { box-shadow: inset 0 0 0 3px #ed8936 !important; }
+
+    /* Sunday laal + tyohar narangi (hover/tap par naam) */
+    table.att th.day-header.sun { background: #c53030 !important; border-color: #9b2c2c !important; }
+    table.att thead tr:nth-child(2) th.day-header.sun { background: #9b2c2c !important; }
+    table.att td.att-cell.sun { background: #fff1f1; }
+    table.att td.att-cell.sun input.att-input:not([class*="cell-"]) { background: #fff1f1; }
+    table.att th.day-header.hol { background: #dd6b20 !important; border-color: #c05621 !important; cursor: pointer; }
+    table.att thead tr:nth-child(2) th.day-header.hol { background: #c05621 !important; }
+    table.att td.att-cell.hol { background: #fffaf0; }
+    table.att td.att-cell.hol input.att-input:not([class*="cell-"]) { background: #fffaf0; }
+    table.att th.day-header[data-hol]:hover, table.att th.day-header.tip-open { z-index: 8; }
+    table.att th.day-header[data-hol]:hover::after, table.att th.day-header.tip-open::after {
+      content: attr(data-hol); position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+      background: #1a202c; color: #fff; font-size: 0.74rem; font-weight: 600; line-height: 1.35;
+      padding: 6px 9px; border-radius: 8px; width: max-content; max-width: 210px; white-space: normal; text-align: left;
+      z-index: 30; pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    table.att th.day-header[data-hol]:nth-child(-n+5):hover::after, table.att th.day-header.tip-open:nth-child(-n+5)::after { left: 0; transform: none; }
+    table.att th.day-header[data-hol]:nth-last-child(-n+9):hover::after, table.att th.day-header.tip-open:nth-last-child(-n+9)::after { left: auto; right: 0; transform: none; }
+    .holiday-legend { padding: 8px 14px; font-size: 0.8rem; color: #2d3748; border-top: 1px solid #e2e8f0; background: #fffaf0; line-height: 1.9; }
+    .hol-chip { display: inline-block; background: #fff; border: 1px solid #fbd38d; border-radius: 999px; padding: 1px 9px; margin: 0 3px 3px 0; }
+    table.att input.att-input.issue-cell { box-shadow: inset 0 0 0 3px #3182ce !important; }
     </style>
 </head>
 <body>
@@ -372,6 +364,7 @@
       <button class="btn" style="margin-left:4px;padding:3px 10px;font-size:0.75rem;" onclick="syncNowAll()">🔄 Sync Now (sab devices)</button>
     </div>
     <div id="offlineBar" style="display:none;padding:6px 16px;font-size:0.8rem;border-bottom:1px solid #eee;"></div>
+    <div id="issueBar" style="display:none;padding:6px 16px;font-size:0.82rem;background:#ebf8ff;color:#2c5282;border-bottom:1px solid #bee3f8;"></div>
     <div id="conflictBar" style="display:none;padding:6px 16px;font-size:0.82rem;background:#fffaf0;color:#9c4221;border-bottom:1px solid #fbd38d;"></div>
 
     <!-- TAB: Attendance -->
@@ -384,8 +377,8 @@
         <input type="hidden" id="deptName" value="STAFF (COM.OP)">
         <button class="btn btn-primary" onclick="saveData()">Save (Alt+S)</button>
         <button class="btn btn-outline" onclick="autoFillTodayPresent(true)">✅ Khaali Din P Bharo (Alt+K)</button>
+        <button class="btn btn-danger" id="btnReportIssue" style="display:none;" onclick="openIssueModal()">⚠ Galti batao</button>
         <button class="btn btn-outline" id="btnUnlock" style="display:none;" onclick="unlockMonth()">Unlock (Password) (Alt+U)</button>
-        <button class="btn btn-outline" id="btnReportIssue" style="display:none;border-color:#c53030;color:#c53030;" onclick="openEmployeeIssueReport()">⚠️ Attendance Issue Report</button>
         <span id="lockBadge" style="display:none;margin-left:6px;padding:4px 10px;background:#c53030;color:#fff;border-radius:6px;font-size:0.8rem;font-weight:700;">LOCKED</span>
       </div>
       <div class="table-wrap">
@@ -394,6 +387,7 @@
           <tbody id="tableBody"></tbody>
         </table>
       </div>
+      <div id="holidayLegend" class="holiday-legend"></div>
       <div class="sheet-footer">Prepared by : AJEET PARMAR</div>
 
       <div class="att-bottom-row">
@@ -1212,34 +1206,10 @@
       const s = getSession();
       return s && s.role === 'employee' ? String(s.code||'').trim().toUpperCase() : '';
     }
-    function getMyEmpIndex(){
-      if(!isEmployee()) return -1;
-      const my = getMyCode();
-      if(!my) return -1;
-      for(let i=0; i<MAX_EMP; i++){
-        const codeEl = document.getElementById('code_'+i);
-        const c = codeEl ? String(codeEl.value||'').trim().toUpperCase() : '';
-        if(c && c === my) return i;
-        // fallback: data se
-        const e = (data && data.employees && data.employees[i]) ? data.employees[i] : null;
-        if(e && String(e.code||'').trim().toUpperCase() === my) return i;
-      }
-      return -1;
-    }
     function canEditRow(i){
       // Sirf Admin attendance fill kar sake — employee sirf dekh sake
       if(isAdmin()) return true;
       return false;
-    }
-    function isMyEmployeeRow(i){
-      if(!isEmployee()) return false;
-      const my = getMyCode();
-      if(!my) return false;
-      const codeEl = document.getElementById('code_'+i);
-      const c = codeEl ? String(codeEl.value||'').trim().toUpperCase() : '';
-      if(c && c === my) return true;
-      const e = (data && data.employees && data.employees[i]) ? data.employees[i] : null;
-      return !!(e && String(e.code||'').trim().toUpperCase() === my);
     }
 
     function loadEmpPins(){
@@ -1456,7 +1426,7 @@
       });
       // Table cells
       try { applyLockState(); } catch(e) {}
-      // Highlight rows — employee ke apni row green border
+      // Highlight rows
       try {
         for(let i=0; i<MAX_EMP; i++){
           const codeEl = document.getElementById('code_'+i);
@@ -1465,7 +1435,7 @@
           if(!tr) continue;
           tr.classList.remove('row-my-emp', 'row-other-emp');
           if(emp){
-            if(isMyEmployeeRow(i)) tr.classList.add('row-my-emp');
+            if(canEditRow(i)) tr.classList.add('row-my-emp');
             else tr.classList.add('row-other-emp');
           }
         }
@@ -1481,11 +1451,6 @@
             if(c === my){ bulkEmp.value = String(i); break; }
           }
         }
-      } catch(e) {}
-      // Employee issue report button
-      try {
-        const btnRep = document.getElementById('btnReportIssue');
-        if(btnRep) btnRep.style.display = emp ? 'inline-block' : 'none';
       } catch(e) {}
     }
     function ensureLoggedIn(){
@@ -2521,92 +2486,6 @@
     })();
 
     function getDaysInMonth(y,m){ return new Date(y, m+1, 0).getDate(); }
-
-    // Indian holidays / festivals (fixed + major variable dates)
-    // Returns map: dayNumber -> "Festival Name" for given year and month (0-11)
-    function getIndianHolidays(year, month){
-      const out = {};
-      // Fixed national holidays (same every year)
-      const fixed = {
-        0: { 1: 'New Year', 14: 'Makar Sankranti / Pongal', 26: 'Republic Day' },
-        4: { 1: 'Labour Day' },
-        7: { 15: 'Independence Day' },
-        9: { 2: 'Gandhi Jayanti' },
-        11: { 25: 'Christmas' }
-      };
-      if(fixed[month]){
-        Object.keys(fixed[month]).forEach(function(d){ out[Number(d)] = fixed[month][d]; });
-      }
-      // Variable festivals — India (New Delhi) dates 2024–2028
-      // month: 0=Jan … 11=Dec
-      const variable = {
-        2024: {
-          2: { 8: 'Maha Shivaratri', 25: 'Holi' },
-          3: { 9: 'Eid ul-Fitr', 17: 'Ram Navami', 21: 'Mahavir Jayanti', 29: 'Good Friday' },
-          4: { 23: 'Buddha Purnima' },
-          5: { 17: 'Eid ul-Adha (Bakrid)' },
-          6: { 17: 'Muharram' },
-          7: { 19: 'Raksha Bandhan', 26: 'Janmashtami' },
-          8: { 7: 'Ganesh Chaturthi', 15: 'Onam' },
-          9: { 12: 'Dussehra (Vijayadashami)', 31: 'Karwa Chauth' },
-          10: { 1: 'Diwali', 2: 'Govardhan Puja', 3: 'Bhai Dooj', 15: 'Guru Nanak Jayanti' }
-        },
-        2025: {
-          1: { 26: 'Maha Shivaratri' },
-          2: { 14: 'Holi' },
-          3: { 6: 'Ram Navami', 10: 'Mahavir Jayanti', 18: 'Good Friday', 31: 'Eid ul-Fitr' },
-          4: { 12: 'Buddha Purnima' },
-          5: { 7: 'Eid ul-Adha (Bakrid)' },
-          6: { 6: 'Muharram' },
-          7: { 9: 'Raksha Bandhan', 16: 'Janmashtami' },
-          8: { 5: 'Onam', 27: 'Ganesh Chaturthi' },
-          9: { 2: 'Dussehra (Vijayadashami)', 10: 'Karwa Chauth', 20: 'Diwali', 21: 'Govardhan Puja', 22: 'Bhai Dooj' },
-          10: { 5: 'Guru Nanak Jayanti' }
-        },
-        2026: {
-          1: { 15: 'Maha Shivaratri' },
-          2: { 3: 'Holi', 4: 'Holi (Dhulandi)' },
-          3: { 21: 'Eid ul-Fitr', 26: 'Ram Navami', 31: 'Mahavir Jayanti' },
-          4: { 1: 'Good Friday / Buddha Purnima' },
-          5: { 27: 'Eid ul-Adha (Bakrid)' },
-          6: { 26: 'Muharram' },
-          7: { 28: 'Raksha Bandhan' },
-          8: { 4: 'Janmashtami', 14: 'Ganesh Chaturthi', 26: 'Onam' },
-          9: { 20: 'Dussehra (Vijayadashami)', 29: 'Karwa Chauth' },
-          10: { 8: 'Diwali', 9: 'Govardhan Puja', 10: 'Bhai Dooj', 24: 'Guru Nanak Jayanti' }
-        },
-        2027: {
-          2: { 6: 'Maha Shivaratri', 22: 'Holi', 23: 'Holi (Dhulandi)' },
-          3: { 10: 'Eid ul-Fitr', 15: 'Ram Navami', 19: 'Mahavir Jayanti', 26: 'Good Friday' },
-          4: { 20: 'Buddha Purnima' },
-          5: { 17: 'Eid ul-Adha (Bakrid)' },
-          6: { 16: 'Muharram' },
-          7: { 17: 'Raksha Bandhan', 25: 'Janmashtami' },
-          8: { 4: 'Ganesh Chaturthi', 12: 'Onam' },
-          9: { 9: 'Dussehra (Vijayadashami)', 18: 'Karwa Chauth', 27: 'Dhanteras', 28: 'Choti Diwali', 29: 'Diwali', 30: 'Govardhan Puja', 31: 'Bhai Dooj' },
-          10: { 4: 'Chhath Puja', 14: 'Guru Nanak Jayanti' }
-        },
-        2028: {
-          1: { 26: 'Maha Shivaratri' },
-          2: { 11: 'Holi', 12: 'Holi (Dhulandi)' },
-          3: { 14: 'Good Friday', 24: 'Ram Navami', 27: 'Eid ul-Fitr' },
-          4: { 8: 'Mahavir Jayanti', 9: 'Buddha Purnima' },
-          5: { 5: 'Eid ul-Adha (Bakrid)' },
-          6: { 4: 'Muharram' },
-          7: { 5: 'Raksha Bandhan', 14: 'Janmashtami' },
-          8: { 2: 'Onam', 23: 'Ganesh Chaturthi' },
-          9: { 17: 'Diwali', 18: 'Govardhan Puja', 19: 'Bhai Dooj', 27: 'Dussehra (Vijayadashami)' },
-          10: { 2: 'Guru Nanak Jayanti' }
-        }
-      };
-      if(variable[year] && variable[year][month]){
-        Object.keys(variable[year][month]).forEach(function(d){
-          out[Number(d)] = variable[year][month][d];
-        });
-      }
-      return out;
-    }
-
     function esc(s){ if(s===undefined||s===null) return ''; return String(s).replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
     function escTextarea(s){ if(s===undefined||s===null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
 
@@ -2758,32 +2637,23 @@
       const rates = loadRatesFor(currentYear, currentMonth);
       const head = document.getElementById('tableHead');
       const body = document.getElementById('tableBody');
-      const holidays = getIndianHolidays(currentYear, currentMonth);
 
       let h1 = '<tr><th rowspan="2">Code</th><th rowspan="2">Emp Name</th><th rowspan="2">Desig.</th>';
-      for(let d=1; d<=days; d++){
-        const dt = new Date(currentYear, currentMonth, d);
-        const isSun = dt.getDay() === 0;
-        const holName = holidays[d] || '';
-        let cls = 'day-header';
-        if(isSun) cls += ' day-sunday';
-        if(holName) cls += ' day-holiday';
-        const tip = holName ? (isSun ? 'Sunday + ' + holName : holName) : (isSun ? 'Sunday' : '');
-        const titleAttr = tip ? ' title="'+esc(tip)+'" data-tip="'+esc(tip)+'"' : '';
-        h1 += '<th class="'+cls+'"'+titleAttr+'>'+String(d).padStart(2,'0')+'</th>';
+      const HOLMAP = getHolidaysFor(currentYear, currentMonth);
+      function dayAttrs(d, isSun){
+        const hn = HOLMAP[d];
+        let cls = (isSun ? ' sun' : '') + (hn ? ' hol' : '');
+        let attr = '';
+        if(hn){ const tip = holTipText(hn, isSun); attr = ' data-hol="'+esc(tip)+'" title="'+esc(tip)+'" onclick="showHolTip(this)"'; }
+        return { cls: cls, attr: attr };
       }
+      for(let d=1; d<=days; d++){ const da = dayAttrs(d, new Date(currentYear, currentMonth, d).getDay()===0); h1 += '<th class="day-header'+da.cls+'"'+da.attr+'>'+String(d).padStart(2,'0')+'</th>'; }
       h1 += '<th rowspan="2">H</th><th rowspan="2">L</th><th rowspan="2">A</th><th rowspan="2">PP</th><th rowspan="2">P</th><th rowspan="2">RATE</th><th rowspan="2">SALARY</th></tr>';
       let h2 = '<tr>';
       for(let d=1; d<=days; d++){
         const dt = new Date(currentYear, currentMonth, d);
-        const isSun = dt.getDay() === 0;
-        const holName = holidays[d] || '';
-        let cls = 'day-header';
-        if(isSun) cls += ' day-sunday';
-        if(holName) cls += ' day-holiday';
-        const tip = holName ? (isSun ? 'Sunday + ' + holName : holName) : (isSun ? 'Sunday' : '');
-        const titleAttr = tip ? ' title="'+esc(tip)+'" data-tip="'+esc(tip)+'"' : '';
-        h2 += '<th class="'+cls+'"'+titleAttr+'>'+DAYS_SHORT[dt.getDay()]+'</th>';
+        const da2 = dayAttrs(d, dt.getDay()===0);
+        h2 += '<th class="day-header'+da2.cls+'"'+da2.attr+'>'+DAYS_SHORT[dt.getDay()]+'</th>';
       }
       h2 += '</tr>';
       head.innerHTML = h1 + h2;
@@ -2820,12 +2690,8 @@
           const val = att[d] || '';
           const noteText = (data.notes && data.notes[i] && data.notes[i][d]) ? data.notes[i][d] : '';
           const hasNote = noteText.trim() !== '';
-          const isEmpReport = hasNote && noteText.indexOf('[EMP-REPORT]') === 0;
           const noteTip = hasNote ? esc(noteText) : '';
-          let cellCls = 'att-cell';
-          if(hasNote) cellCls += ' has-note';
-          if(isEmpReport) cellCls += ' has-emp-report';
-          html += '<td class="'+cellCls+'"'+(hasNote?' title="'+noteTip+'"':'')+' data-emp="'+i+'" data-day="'+d+'" onclick="onAttCellNoteClick(event,'+i+','+d+')">';
+          html += '<td class="att-cell'+(new Date(currentYear, currentMonth, d).getDay()===0 ? ' sun' : '')+(HOLMAP[d] ? ' hol' : '')+(hasNote?' has-note':'')+'"'+(hasNote?' title="'+noteTip+'"':'')+' data-emp="'+i+'" data-day="'+d+'" onclick="onAttCellNoteClick(event,'+i+','+d+')">';
           html += '<input class="att-input" id="att_'+i+'_'+d+'" value="'+esc(val)+'" maxlength="5"'+(hasNote?' title="'+noteTip+'"':'')+' ';
           html += 'oninput="normalizeInput(this);updateSummary('+i+');scheduleLiveSync()" onchange="updateSummary('+i+');scheduleLiveSync()" onblur="normalizeInput(this);updateSummary('+i+');scheduleLiveSync()" ';
           html += 'ondblclick="openNotesModal('+i+','+d+')" onkeydown="attCellKeyNav(event,'+i+','+d+')"></td>';
@@ -2852,6 +2718,8 @@
         }
       } catch(e) {}
       try { markConflictCells(); } catch(e) {}
+      try { markIssueCells(); } catch(e) {}
+      try { renderHolidayLegend(); } catch(e) {}
     }
 
 
@@ -2985,27 +2853,16 @@
     }
 
     // ----- NOTES -----
-    function canEditNotes(empIdx){
-      // Admin: unlocked month me kisi bhi employee ke notes
-      if(isAdmin() && !isMonthLocked(currentYear, currentMonth)) return true;
-      // Employee: sirf apni row pe attendance issue / note report kar sakta hai
-      if(isEmployee() && typeof empIdx === 'number' && isMyEmployeeRow(empIdx)) return true;
-      // openNotesModal me general check (empIdx nahi diya)
-      if(isEmployee() && empIdx === undefined){
-        const myIdx = getMyEmpIndex();
-        return myIdx >= 0;
-      }
-      return false;
+    function canEditNotes(){
+      return isAdmin() && !isMonthLocked(currentYear, currentMonth);
     }
     function onAttCellNoteClick(ev, empIdx, day){
       // Mobile / locked / employee: note wali cell pe tap → note dikhao
-      // Employee apni empty cell pe bhi report kar sakta (issue flag)
       try {
         const note = (data.notes && data.notes[empIdx] && data.notes[empIdx][day]) ? String(data.notes[empIdx][day]).trim() : '';
-        const empCanReport = isEmployee() && isMyEmployeeRow(empIdx);
-        if(!note && !empCanReport) return; // khali + dusre employee = ignore
+        if(!note) return; // khali cell pe single click ignore (type ke liye)
         // agar input pe typing focus hai aur admin edit kar sakta — note force open mat
-        if(isAdmin() && canEditNotes(empIdx) && ev && ev.target && ev.target.classList && ev.target.classList.contains('att-input')){
+        if(canEditNotes() && ev && ev.target && ev.target.classList && ev.target.classList.contains('att-input')){
           // single click = focus type; note ke liye double-click / peela area
           return;
         }
@@ -3024,35 +2881,21 @@
         o.textContent = String(d).padStart(2,'0') + ' (' + DAYS_SHORT[dt.getDay()] + ')';
         daySel.appendChild(o);
       }
-      // Employee: force own emp index
-      if(isEmployee()){
-        const myIdx = getMyEmpIndex();
-        if(myIdx >= 0) empIdx = myIdx;
-      }
       if(typeof empIdx === 'number') document.getElementById('noteEmpSelect').value = empIdx;
       if(typeof day === 'number') daySel.value = day;
       onNoteEmpOrDayChange();
-      const targetEmp = parseInt(document.getElementById('noteEmpSelect').value);
-      const can = canEditNotes(targetEmp);
+      const can = canEditNotes();
       const ta = document.getElementById('noteText');
       if(ta){
         ta.readOnly = !can;
         ta.style.background = can ? '' : '#f7fafc';
-        if(isEmployee()){
-          ta.placeholder = 'Attendance me koi locha / galat fill hai to yahan likho (admin ko dikhega)...';
-        } else {
-          ta.placeholder = 'e.g. Medical leave, family function...';
-        }
-      }
-      const titleEl = document.querySelector('#notesModal h3');
-      if(titleEl){
-        titleEl.textContent = isEmployee() ? '⚠️ Attendance Issue Report' : '📝 Attendance Note';
       }
       const empSel = document.getElementById('noteEmpSelect');
       const dSel = document.getElementById('noteDaySelect');
-      // Employee sirf apni row + date change kar sakta
-      if(empSel) empSel.disabled = isEmployee() || !can;
+      if(empSel) empSel.disabled = !can;
       if(dSel) dSel.disabled = !can;
+      const saveBtn = document.querySelector('#notesModal .btn-success');
+      const delBtn = document.querySelector('#notesModal .btn-danger, #notesModal button[onclick*="deleteNote"]');
       document.querySelectorAll('#notesModal button').forEach(function(b){
         const t = (b.textContent||'').toLowerCase();
         if(t.indexOf('save') >= 0 || t.indexOf('delete') >= 0){
@@ -3071,19 +2914,6 @@
       const day = parseInt(document.getElementById('noteDaySelect').value);
       const existing = (data.notes && data.notes[empIdx] && data.notes[empIdx][day]) ? data.notes[empIdx][day] : '';
       document.getElementById('noteText').value = existing;
-      // Employee switch karne pe permissions update
-      const can = canEditNotes(empIdx);
-      const ta = document.getElementById('noteText');
-      if(ta){
-        ta.readOnly = !can;
-        ta.style.background = can ? '' : '#f7fafc';
-      }
-      document.querySelectorAll('#notesModal button').forEach(function(b){
-        const t = (b.textContent||'').toLowerCase();
-        if(t.indexOf('save') >= 0 || t.indexOf('delete') >= 0){
-          b.style.display = can ? '' : 'none';
-        }
-      });
       refreshNoteList(empIdx);
     }
 
@@ -3105,22 +2935,13 @@
     }
 
     function saveNoteEntry(){
+      if(!canEditNotes()){
+        showStatus('Note sirf Admin + unlocked month me edit', true);
+        return;
+      }
       const empIdx = parseInt(document.getElementById('noteEmpSelect').value);
-      if(!canEditNotes(empIdx)){
-        showStatus(isEmployee() ? 'Sirf apni attendance pe issue report kar sakte ho' : 'Note sirf Admin + unlocked month me edit', true);
-        return;
-      }
-      // Employee lock month me bhi report kar sake (admin dekh le)
-      if(isAdmin() && isMonthLocked(currentYear, currentMonth)){
-        showStatus('Month LOCKED hai. Pehle Unlock karo.', true);
-        return;
-      }
       const day = parseInt(document.getElementById('noteDaySelect').value);
-      let text = document.getElementById('noteText').value.trim();
-      // Employee report pe clear marker taaki admin ko dikhe
-      if(isEmployee() && text && text.indexOf('[EMP-REPORT]') !== 0){
-        text = '[EMP-REPORT] ' + text;
-      }
+      const text = document.getElementById('noteText').value.trim();
       if(!data.notes) data.notes = {};
       if(!data.notes[empIdx]) data.notes[empIdx] = {};
       if(text === ''){
@@ -3134,31 +2955,12 @@
       renderTable();
       try { refreshNoteList(empIdx); } catch(e) {}
       closeNotesModal();
-      showStatus((isEmployee() ? 'Issue report save ✓' : 'Note saved ✓') + (fbReady ? ' (+ cloud)' : ' (offline — net ON pe sync)'));
+      showStatus('Note saved ✓' + (fbReady ? ' (+ cloud)' : ' (offline — net ON pe sync)'));
     }
 
     function deleteNoteEntry(){
       document.getElementById('noteText').value = '';
       saveNoteEntry();
-    }
-
-    // Employee: apni attendance pe issue report (admin ko note dikhega)
-    function openEmployeeIssueReport(){
-      if(!isEmployee()){
-        showStatus('Ye option sirf Employee login me hai', true);
-        return;
-      }
-      const myIdx = getMyEmpIndex();
-      if(myIdx < 0){
-        showStatus('Aapka employee code is month me nahi mila', true);
-        return;
-      }
-      const today = new Date();
-      let day = 1;
-      if(today.getFullYear() === currentYear && today.getMonth() === currentMonth){
-        day = today.getDate();
-      }
-      openNotesModal(myIdx, day);
     }
 
     function refreshBulkFillDates(){
@@ -5513,6 +5315,314 @@ function saveRates(){
       openConflictModal();
     }
 
+    // =====================================================================
+    // TYOHAR / CHHUTTI (Sunday red + Indian festival names, hover/tap par dikhte hain)
+    // Dates: DoPT (Govt of India) gazetted + restricted holiday lists 2025-2027
+    // =====================================================================
+    const HOL_FIXED = [
+      [1,1,'New Year'], [1,26,'Republic Day (Gantantra Diwas)'], [4,14,'Ambedkar Jayanti'],
+      [5,1,'Labour Day / Maharashtra Din'], [8,15,'Independence Day (Swatantrata Diwas)'],
+      [10,2,'Gandhi Jayanti'], [12,25,'Christmas']
+    ];
+    const HOL_YEAR = {
+      2025: [[1,14,'Makar Sankranti / Pongal'],[2,26,'Maha Shivratri'],[3,14,'Holi'],[3,31,'Id-ul-Fitr (Eid)'],[4,6,'Ram Navami'],[4,10,'Mahavir Jayanti'],[4,18,'Good Friday'],[5,12,'Buddha Purnima'],[6,7,'Bakrid (Id-ul-Zuha)'],[7,6,'Muharram'],[8,9,'Raksha Bandhan'],[8,16,'Janmashtami'],[8,27,'Ganesh Chaturthi'],[9,5,'Milad-un-Nabi'],[10,2,'Dussehra (Vijayadashami)'],[10,10,'Karwa Chauth'],[10,20,'Diwali (Deepavali)'],[10,22,'Govardhan Puja'],[10,23,'Bhai Dooj'],[10,28,'Chhath Puja'],[11,5,'Guru Nanak Jayanti']],
+      2026: [[1,14,'Makar Sankranti / Pongal'],[1,23,'Basant Panchami'],[2,15,'Maha Shivratri'],[3,3,'Holika Dahan'],[3,4,'Holi'],[3,19,'Gudi Padwa / Ugadi'],[3,21,'Id-ul-Fitr (Eid)'],[3,26,'Ram Navami'],[3,31,'Mahavir Jayanti'],[4,3,'Good Friday'],[5,1,'Buddha Purnima'],[5,27,'Bakrid (Id-ul-Zuha)'],[6,26,'Muharram'],[7,16,'Rath Yatra'],[8,26,'Milad-un-Nabi / Onam'],[8,28,'Raksha Bandhan'],[9,4,'Janmashtami'],[9,14,'Ganesh Chaturthi'],[10,20,'Dussehra (Vijayadashami)'],[10,29,'Karwa Chauth'],[11,8,'Diwali (Deepavali)'],[11,9,'Govardhan Puja'],[11,11,'Bhai Dooj'],[11,15,'Chhath Puja'],[11,24,'Guru Nanak Jayanti']],
+      2027: [[1,14,'Makar Sankranti'],[1,15,'Pongal'],[2,11,'Basant Panchami'],[3,6,'Maha Shivratri'],[3,10,'Id-ul-Fitr (Eid)'],[3,22,'Holika Dahan'],[3,23,'Holi'],[3,26,'Good Friday'],[4,7,'Gudi Padwa / Ugadi'],[4,15,'Ram Navami'],[4,19,'Mahavir Jayanti'],[5,17,'Bakrid (Id-ul-Zuha)'],[5,20,'Buddha Purnima'],[6,16,'Muharram'],[8,15,'Milad-un-Nabi'],[8,17,'Raksha Bandhan'],[8,25,'Janmashtami'],[9,4,'Ganesh Chaturthi'],[9,12,'Onam'],[10,9,'Dussehra (Vijayadashami)'],[10,18,'Karwa Chauth'],[10,29,'Diwali (Deepavali)'],[10,30,'Govardhan Puja'],[10,31,'Bhai Dooj'],[11,4,'Chhath Puja'],[11,14,'Guru Nanak Jayanti']]
+    };
+    function getHolidaysFor(y, m){
+      const out = {};
+      const add = function(mm, dd, name){
+        if(mm !== m + 1) return;
+        if(!out[dd]) out[dd] = [];
+        if(out[dd].indexOf(name) < 0) out[dd].push(name);
+      };
+      HOL_FIXED.forEach(function(h){ add(h[0], h[1], h[2]); });
+      (HOL_YEAR[y] || []).forEach(function(h){ add(h[0], h[1], h[2]); });
+      return out;
+    }
+    function holTipText(names, isSun){
+      return '🎉 Tyohar: ' + names.join(' • ') + (isSun ? ' (Ravivar bhi)' : '');
+    }
+    function showHolTip(th){
+      try {
+        document.querySelectorAll('th.tip-open').forEach(function(x){ x.classList.remove('tip-open'); });
+        th.classList.add('tip-open');
+        setTimeout(function(){ th.classList.remove('tip-open'); }, 3800);
+      } catch(e) {}
+    }
+    function renderHolidayLegend(){
+      const el = document.getElementById('holidayLegend');
+      if(!el) return;
+      const map = getHolidaysFor(currentYear, currentMonth);
+      const days = Object.keys(map).map(Number).sort(function(a, b){ return a - b; });
+      if(!days.length){ el.innerHTML = '<span style="color:#718096">Is mahine me koi bada tyohar/rashtriya chhutti nahi.</span>'; return; }
+      let h = '<b>🎉 Is mahine ke tyohar / chhutti:</b> ';
+      h += days.map(function(d){
+        const dt = new Date(currentYear, currentMonth, d);
+        return '<span class="hol-chip"><b>' + String(d).padStart(2, '0') + ' ' + DAYS_SHORT[dt.getDay()] + '</b> ' + esc(map[d].join(' • ')) + '</span>';
+      }).join(' ');
+      h += '<div style="margin-top:4px;color:#718096;font-size:0.72rem;">Eid/Muharram jaise chaand wale tyohar ek din aage-peeche ho sakte hain. Laal column = Ravivar, narangi = tyohar.</div>';
+      el.innerHTML = h;
+    }
+
+    // =====================================================================
+    // EMPLOYEE "GALTI BATAO" — employee apni attendance me locha report kare, admin ko dikhe
+    // =====================================================================
+    function issueKeyFor(code){
+      return 'att_issue_' + String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') + '_' + Date.now().toString(36);
+    }
+    function loadIssues(){
+      const out = [];
+      for(let i = 0; i < localStorage.length; i++){
+        const k = localStorage.key(i);
+        if(!k || k.indexOf('att_issue_') !== 0) continue;
+        try {
+          const o = JSON.parse(localStorage.getItem(k));
+          if(o && o.id && o.code){ o._key = k; out.push(o); }
+        } catch(e) {}
+      }
+      return out;
+    }
+    function saveIssue(o){
+      const k = o._key || o.id;
+      const copy = {}; Object.keys(o).forEach(function(x){ if(x !== '_key') copy[x] = o[x]; });
+      copy.id = k;
+      copy._updatedAt = Date.now();
+      localStorage.setItem(k, JSON.stringify(copy));
+      try { afterLocalWrite(k); } catch(e) {}
+    }
+    function _issueCellValue(y, m, code, d){
+      try {
+        const p = JSON.parse(localStorage.getItem('att_' + y + '_' + m) || 'null');
+        if(!p || !Array.isArray(p.employees)) return '';
+        const ck = String(code).trim().toUpperCase();
+        for(let i = 0; i < p.employees.length; i++){
+          if(_ekeyOf(p.employees[i]) === ck){
+            const v = p.attendance && p.attendance[i] ? p.attendance[i][d] : '';
+            return v ? String(v) : '';
+          }
+        }
+      } catch(e) {}
+      return '';
+    }
+    function _issueSeen(){ return _loadJson('issue_seen_' + getMyCode(), []); }
+    function updateIssueUI(){
+      try {
+        // Employee button
+        const btn = document.getElementById('btnReportIssue');
+        if(btn){
+          if(typeof isEmployee === 'function' && isEmployee()){
+            btn.style.display = '';
+            const mine = loadIssues().filter(function(x){ return String(x.code).toUpperCase() === getMyCode(); });
+            const seen = _issueSeen();
+            const open = mine.filter(function(x){ return x.status === 'open'; }).length;
+            const fresh = mine.filter(function(x){ return x.status !== 'open' && seen.indexOf(x.id) < 0; }).length;
+            btn.textContent = '⚠ Galti batao' + (fresh ? ' · 🔔 ' + fresh + ' jawab mila' : (open ? ' · ' + open + ' pending' : ''));
+          } else btn.style.display = 'none';
+        }
+        // Admin bar
+        const bar = document.getElementById('issueBar');
+        if(bar){
+          let n = 0;
+          if(typeof isAdmin === 'function' && isAdmin() && getSession()) n = loadIssues().filter(function(x){ return x.status === 'open'; }).length;
+          if(!n){ bar.style.display = 'none'; }
+          else {
+            bar.style.display = 'block';
+            bar.innerHTML = '📩 <b>' + n + ' employee ne attendance me galti batayi</b> ' +
+              '<button class="btn btn-outline" style="margin-left:6px;padding:3px 10px;font-size:0.75rem;" onclick="openIssueAdminModal()">Dekho</button>';
+          }
+        }
+      } catch(e) {}
+    }
+    function markIssueCells(){
+      document.querySelectorAll('input.issue-cell').forEach(function(el){ el.classList.remove('issue-cell'); });
+      if(typeof isAdmin !== 'function' || !isAdmin()) return;
+      const emps = (data && data.employees) || [];
+      loadIssues().forEach(function(c){
+        if(c.status !== 'open' || Number(c.y) !== currentYear || Number(c.m) !== currentMonth) return;
+        let idx = -1;
+        for(let i = 0; i < emps.length; i++){ if(_ekeyOf(emps[i]) === String(c.code).toUpperCase()){ idx = i; break; } }
+        const el = idx >= 0 ? document.getElementById('att_' + idx + '_' + c.d) : null;
+        if(el){ el.classList.add('issue-cell'); el.title = '📩 Employee ki shikayat: ' + (c.msg || '') + (c.claim ? ' (unke hisaab se: ' + c.claim + ')' : ''); }
+      });
+    }
+    function closeIssueModal(){ const m = document.getElementById('issueModal'); if(m) m.remove(); }
+    function _issueOverlay(inner){
+      closeIssueModal();
+      const ov = document.createElement('div');
+      ov.id = 'issueModal';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;';
+      ov.innerHTML = '<div style="background:#fff;border-radius:10px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:14px 16px;font-size:0.9rem;">' + inner + '</div>';
+      ov.addEventListener('click', function(e){ if(e.target === ov) closeIssueModal(); });
+      document.body.appendChild(ov);
+    }
+    const _ISSUE_STATUS = {
+      open: ['⏳ Pending', '#975a16', '#fffaf0'],
+      done: ['✅ Theek kar diya', '#276749', '#f0fff4'],
+      rejected: ['❌ Change nahi hua', '#c53030', '#fff5f5']
+    };
+    // ---------- Employee ----------
+    function openIssueModal(){
+      if(!isEmployee()) return;
+      const code = getMyCode();
+      const days = getDaysInMonth(currentYear, currentMonth);
+      let opts = '';
+      for(let d = 1; d <= days; d++){
+        const dt = new Date(currentYear, currentMonth, d);
+        const cur = _issueCellValue(currentYear, currentMonth, code, d);
+        opts += '<option value="' + d + '">' + String(d).padStart(2, '0') + ' ' + DAYS_SHORT[dt.getDay()] + ' — abhi: ' + (cur || 'khaali') + '</option>';
+      }
+      let h = '<div style="font-weight:700;font-size:1rem;margin-bottom:6px;">⚠ Attendance me galti batao</div>';
+      h += '<div style="color:#4a5568;margin-bottom:8px;">' + MONTHS[currentMonth] + ' ' + currentYear + ' · aapka code: <b>' + esc(code) + '</b></div>';
+      h += '<label style="font-weight:600">Kis tareekh me galti hai?</label><select id="issueDay" style="width:100%;margin:4px 0 10px;">' + opts + '</select>';
+      h += '<label style="font-weight:600">Aapke hisaab se sahi kya hona chahiye?</label>';
+      h += '<select id="issueClaim" style="width:100%;margin:4px 0 10px;"><option value="">— Pata nahi / niche likh kar batata hoon —</option><option value="P">P (Present / 8 hr)</option><option value="A">A (Absent)</option><option value="L">L (Leave)</option><option value="H">H (Holiday)</option><option value="WO">WO (Week Off)</option><option value="DB">DB (Double Duty / 16 hr)</option></select>';
+      h += '<label style="font-weight:600">Kya galti hai? (likh kar batao)</label><textarea id="issueMsg" rows="3" maxlength="300" style="width:100%;margin:4px 0 10px;padding:8px;border:1px solid #cbd5e0;border-radius:6px;font-family:inherit;" placeholder="Jaise: us din main duty par tha, Absent lag gaya"></textarea>';
+      h += '<div style="text-align:right;"><button class="btn btn-outline" onclick="closeIssueModal()">Band karo</button> <button class="btn btn-primary" onclick="submitIssue()">Admin ko bhejo</button></div>';
+      const mine = loadIssues().filter(function(x){ return String(x.code).toUpperCase() === code; }).sort(function(a, b){ return b.t - a.t; }).slice(0, 10);
+      if(mine.length){
+        h += '<div style="font-weight:700;margin:14px 0 6px;">Meri pichhli reports</div>';
+        mine.forEach(function(x){
+          const st = _ISSUE_STATUS[x.status] || _ISSUE_STATUS.open;
+          h += '<div style="border:1px solid #e2e8f0;border-left:4px solid ' + st[1] + ';background:' + st[2] + ';border-radius:6px;padding:6px 9px;margin-bottom:6px;">';
+          h += '<div><b>' + String(x.d).padStart(2, '0') + ' ' + MONTHS[x.m] + ' ' + x.y + '</b> <span style="color:' + st[1] + ';font-weight:700;">' + st[0] + '</span></div>';
+          h += '<div style="color:#4a5568;">' + esc(x.msg || '') + (x.claim ? ' (aapne bataya: ' + esc(x.claim) + ')' : '') + '</div>';
+          if(x.reply) h += '<div style="margin-top:2px;"><b>Admin:</b> ' + esc(x.reply) + '</div>';
+          h += '</div>';
+        });
+        const seen = _issueSeen();
+        mine.forEach(function(x){ if(x.status !== 'open' && seen.indexOf(x.id) < 0) seen.push(x.id); });
+        _saveJson('issue_seen_' + code, seen.slice(-100));
+        setTimeout(updateIssueUI, 100);
+      }
+      _issueOverlay(h);
+    }
+    function submitIssue(){
+      if(!isEmployee()) return;
+      const code = getMyCode();
+      const d = Number(document.getElementById('issueDay').value);
+      const claim = document.getElementById('issueClaim').value;
+      const msg = String(document.getElementById('issueMsg').value || '').trim();
+      if(!claim && !msg){ showStatus('Kya sahi hona chahiye chuno ya galti likho', true); return; }
+      const dup = loadIssues().filter(function(x){
+        return String(x.code).toUpperCase() === code && x.status === 'open' && Number(x.y) === currentYear && Number(x.m) === currentMonth && Number(x.d) === d;
+      })[0];
+      if(dup){ showStatus('Is tareekh ki report pehle se pending hai — admin ka jawab aane do', true); return; }
+      let name = '';
+      try {
+        const emps = (data && data.employees) || [];
+        for(let i = 0; i < emps.length; i++){ if(_ekeyOf(emps[i]) === code){ name = emps[i].name || ''; break; } }
+      } catch(e) {}
+      const key = issueKeyFor(code);
+      const o = {
+        _key: key, code: code, name: name, y: currentYear, m: currentMonth, d: d,
+        cur: _issueCellValue(currentYear, currentMonth, code, d), claim: claim, msg: msg,
+        status: 'open', reply: '', t: Date.now()
+      };
+      saveIssue(o);
+      closeIssueModal();
+      showStatus(navigator.onLine === false ? 'Report save ho gayi — net aate hi admin ko chali jayegi ✓' : 'Report admin ko bhej di ✓');
+      updateIssueUI();
+    }
+    // ---------- Admin ----------
+    function openIssueAdminModal(){
+      if(!isAdmin()) return;
+      const all = loadIssues().sort(function(a, b){ return b.t - a.t; });
+      const open = all.filter(function(x){ return x.status === 'open'; });
+      const old = all.filter(function(x){ return x.status !== 'open'; }).slice(0, 8);
+      let h = '<div style="font-weight:700;font-size:1rem;margin-bottom:8px;">📩 Employee ki shikayatein</div>';
+      if(!open.length) h += '<div>Koi pending shikayat nahi ✓</div>';
+      open.forEach(function(x){
+        const cur = _issueCellValue(x.y, x.m, x.code, x.d);
+        h += '<div style="border:1px solid #fbd38d;background:#fffaf0;border-radius:8px;padding:8px 10px;margin-bottom:8px;">';
+        h += '<div><b>' + esc(x.name || x.code) + '</b> (' + esc(x.code) + ') · ' + String(x.d).padStart(2, '0') + ' ' + MONTHS[x.m] + ' ' + x.y + '</div>';
+        h += '<div style="margin-top:3px;">Abhi cell me: <b>' + esc(cur || 'khaali') + '</b>' + (x.claim ? ' · Employee ke hisaab se: <b>' + esc(x.claim) + '</b>' : '') + '</div>';
+        if(x.msg) h += '<div style="margin-top:3px;color:#2d3748;">“' + esc(x.msg) + '”</div>';
+        h += '<div style="color:#718096;font-size:0.75rem;margin-top:2px;">Bheji gayi: ' + _fmtT(x.t) + '</div>';
+        h += '<input type="text" id="reply_' + esc(x.id) + '" placeholder="Employee ko jawab (optional)" style="width:100%;margin:6px 0;padding:6px 8px;border:1px solid #cbd5e0;border-radius:6px;">';
+        h += '<div style="display:flex;flex-wrap:wrap;gap:6px;">';
+        h += '<button class="btn btn-outline" style="padding:3px 10px;font-size:0.78rem;" data-iid="' + esc(x.id) + '" onclick="issueGoToCell(this.dataset.iid)">Cell dekho</button>';
+        if(x.claim && x.claim !== cur) h += '<button class="btn btn-primary" style="padding:3px 10px;font-size:0.78rem;" data-iid="' + esc(x.id) + '" onclick="issueApplyClaim(this.dataset.iid)">Employee wali value (' + esc(x.claim) + ') lagao</button>';
+        h += '<button class="btn btn-success" style="padding:3px 10px;font-size:0.78rem;" data-iid="' + esc(x.id) + '" onclick="issueResolve(this.dataset.iid,\'done\')">✅ Theek kiya</button>';
+        h += '<button class="btn btn-danger" style="padding:3px 10px;font-size:0.78rem;" data-iid="' + esc(x.id) + '" onclick="issueResolve(this.dataset.iid,\'rejected\')">❌ Sahi hai (change nahi)</button>';
+        h += '</div></div>';
+      });
+      if(old.length){
+        h += '<div style="font-weight:700;margin:12px 0 6px;">Pichhle jawab</div>';
+        old.forEach(function(x){
+          const st = _ISSUE_STATUS[x.status] || _ISSUE_STATUS.open;
+          h += '<div style="border:1px solid #e2e8f0;border-radius:6px;padding:5px 9px;margin-bottom:5px;font-size:0.82rem;"><b>' + esc(x.name || x.code) + '</b> · ' + String(x.d).padStart(2, '0') + ' ' + MONTHS[x.m] + ' · <span style="color:' + st[1] + ';font-weight:700;">' + st[0] + '</span>' + (x.reply ? ' — ' + esc(x.reply) : '') + '</div>';
+        });
+      }
+      h += '<div style="text-align:right;margin-top:8px;"><button class="btn btn-primary" onclick="closeIssueModal()">Band karo</button></div>';
+      _issueOverlay(h);
+    }
+    function _issueById(id){ return loadIssues().filter(function(x){ return x.id === id; })[0]; }
+    function issueGoToCell(id){
+      const x = _issueById(id); if(!x) return;
+      closeIssueModal();
+      try {
+        switchTab('att');
+        document.getElementById('yearSelect').value = x.y;
+        document.getElementById('monthSelect').value = x.m;
+        changePeriod();
+        setTimeout(function(){
+          const emps = (data && data.employees) || [];
+          let idx = -1;
+          for(let i = 0; i < emps.length; i++){ if(_ekeyOf(emps[i]) === String(x.code).toUpperCase()){ idx = i; break; } }
+          const el = idx >= 0 ? document.getElementById('att_' + idx + '_' + x.d) : null;
+          if(el){ el.scrollIntoView({ block: 'center', inline: 'center' }); }
+        }, 300);
+      } catch(e) {}
+    }
+    function issueResolve(id, status){
+      const x = _issueById(id); if(!x) return;
+      const inp = document.getElementById('reply_' + id);
+      x.reply = inp ? String(inp.value || '').trim() : (x.reply || '');
+      x.status = status;
+      x.resolvedAt = Date.now();
+      saveIssue(x);
+      updateIssueUI(); try { markIssueCells(); } catch(e) {}
+      showStatus(status === 'done' ? 'Employee ko "Theek kar diya" bhej diya ✓' : 'Employee ko jawab bhej diya ✓');
+      openIssueAdminModal();
+    }
+    function issueApplyClaim(id){
+      const x = _issueById(id); if(!x) return;
+      if(isMonthLocked(Number(x.y), Number(x.m))){ showStatus('Month LOCKED hai — pehle Unlock karo', true); return; }
+      try {
+        const key = 'att_' + x.y + '_' + x.m;
+        if(key === storageKey(currentYear, currentMonth) && document.getElementById('code_0')) savePeriod({ silent: true });
+        const p = JSON.parse(localStorage.getItem(key) || 'null');
+        let idx = -1;
+        if(p && Array.isArray(p.employees)){ for(let i = 0; i < p.employees.length; i++){ if(_ekeyOf(p.employees[i]) === String(x.code).toUpperCase()){ idx = i; break; } } }
+        if(idx < 0){ showStatus('Ye employee is month me nahi mila', true); return; }
+        if(!p.attendance) p.attendance = {};
+        if(!p.attendance[idx]) p.attendance[idx] = {};
+        p.attendance[idx][x.d] = x.claim;
+        p._updatedAt = Date.now();
+        localStorage.setItem(key, JSON.stringify(p));
+        try { afterLocalWrite(key); } catch(e) {}
+        if(key === storageKey(currentYear, currentMonth)){ data = loadPeriod(currentYear, currentMonth); renderTablePreserveFocus(); }
+      } catch(e){ console.error(e); showStatus('Value lagane me dikkat', true); return; }
+      const inp = document.getElementById('reply_' + id);
+      if(inp && !String(inp.value || '').trim()) inp.value = 'Aapki value (' + x.claim + ') laga di gayi hai';
+      issueResolve(id, 'done');
+    }
+    function cleanupOldIssues(){
+      try {
+        if(typeof isAdmin !== 'function' || !isAdmin()) return;
+        const cut = Date.now() - 45 * 24 * 3600 * 1000;
+        loadIssues().forEach(function(x){
+          if(x.status !== 'open' && (x.resolvedAt || x.t) < cut){
+            localStorage.removeItem(x._key);
+            try {
+              if(fbReady && fbDb && getOfficeId()) fbDb.collection('offices').doc(getOfficeId()).collection('data').doc(x._key).delete().catch(function(){});
+            } catch(e) {}
+          }
+        });
+      } catch(e) {}
+    }
+
     function pendingPushKey(){ return 'att_pending_push_keys'; }
     function clearPendingPushKey(key){
       try {
@@ -6094,7 +6204,8 @@ function saveRates(){
       });
       window.addEventListener('focus', function(){ try { ensureSyncAlive(); } catch(e) {} });
       setInterval(function(){ try { ensureSyncAlive(); updatePendingBadge(); } catch(e) {} }, 15000);
-      setInterval(function(){ try { updatePendingBadge(); updateConflictBar(); } catch(e) {} }, 3000);
+      setInterval(function(){ try { updatePendingBadge(); updateConflictBar(); updateIssueUI(); } catch(e) {} }, 3000);
+      setTimeout(function(){ try { updateIssueUI(); cleanupOldIssues(); } catch(e) {} }, 3000);
       setTimeout(function(){ try { if(typeof isAdmin === 'function' && isAdmin()){ for(let i=0;i<localStorage.length;i++){ const k = localStorage.key(i); if(isAttendancePeriodKey(k)) ingestConflicts(localStorage.getItem(k)); } } updateConflictBar(); } catch(e) {} }, 2500);
       setTimeout(function(){ try { updatePendingBadge(); } catch(e) {} }, 1500);
       if(navigator.onLine && fbReady){ setTimeout(function(){ try { flushPendingPushes(); } catch(e) {} }, 2000); }
