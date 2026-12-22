@@ -296,14 +296,6 @@
     table.att td.att-cell.fes input.att-input:not([class*="cell-"]) { background: #fffff0; }
     table.att td.att-cell.sun.fes, table.att td.att-cell.sun.fes input.att-input:not([class*="cell-"]) { background: #fff1f1; }
     .hol-chip.t1 { border-color: #dd6b20; background: #fffaf0; font-weight: 700; }
-    /* Leave column (RATE se pehle) — sirf Admin Edit ko */
-    .lv-col { display: none; }
-    body.lv-on .lv-col { display: table-cell; }
-    table.att th.lv-col { background: #0f766e; border-color: #115e59; }
-    table.att td.lv-cell { font-weight: 800; font-size: 0.64rem; min-width: 38px; white-space: nowrap; }
-    table.att td.lv-ok { background: #ccfbf1; color: #115e59; }
-    table.att td.lv-lim { background: #fef3c7; color: #92400e; }
-    table.att td.lv-over { background: #fee2e2; color: #991b1b; box-shadow: inset 0 0 0 2px #f87171; }
     .holiday-legend { padding: 8px 14px; font-size: 0.8rem; color: #2d3748; border-top: 1px solid #e2e8f0; background: #fffaf0; line-height: 1.9; }
     .hol-chip { display: inline-block; background: #fff; border: 1px solid #fbd38d; border-radius: 999px; padding: 1px 9px; margin: 0 3px 3px 0; }
     table.att input.att-input.issue-cell { box-shadow: inset 0 0 0 3px #3182ce !important; }
@@ -380,7 +372,6 @@
       <button class="btn" style="margin-left:4px;padding:3px 10px;font-size:0.75rem;" onclick="syncNowAll()">🔄 Sync Now (sab devices)</button>
     </div>
     <div id="offlineBar" style="display:none;padding:6px 16px;font-size:0.8rem;border-bottom:1px solid #eee;"></div>
-    <div id="leaveBar" style="display:none;padding:6px 16px;font-size:0.82rem;background:#fff1f2;color:#9f1239;border-bottom:1px solid #fecdd3;"></div>
     <div id="issueBar" style="display:none;padding:6px 16px;font-size:0.82rem;background:#ebf8ff;color:#2c5282;border-bottom:1px solid #bee3f8;"></div>
     <div id="conflictBar" style="display:none;padding:6px 16px;font-size:0.82rem;background:#fffaf0;color:#9c4221;border-bottom:1px solid #fbd38d;"></div>
 
@@ -2665,7 +2656,7 @@
         return { cls: cls, attr: attr };
       }
       for(let d=1; d<=days; d++){ const da = dayAttrs(d, new Date(currentYear, currentMonth, d).getDay()===0); h1 += '<th class="day-header'+da.cls+'"'+da.attr+'>'+String(d).padStart(2,'0')+'</th>'; }
-      h1 += '<th rowspan="2">H</th><th rowspan="2">L</th><th rowspan="2">A</th><th rowspan="2">PP</th><th rowspan="2">P</th><th rowspan="2" class="lv-col" id="lvHead" title="Leave (A) — limit 15 per Financial Year">LEAVE</th><th rowspan="2">RATE</th><th rowspan="2">SALARY</th></tr>';
+      h1 += '<th rowspan="2">H</th><th rowspan="2">L</th><th rowspan="2">A</th><th rowspan="2">PP</th><th rowspan="2">P</th><th rowspan="2">RATE</th><th rowspan="2">SALARY</th></tr>';
       let h2 = '<tr>';
       for(let d=1; d<=days; d++){
         const dt = new Date(currentYear, currentMonth, d);
@@ -2718,7 +2709,6 @@
         html += '<td class="summary-cell" id="sum_a_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',2,'+days+')">'+sum.a+'</td>';
         html += '<td class="summary-cell" id="sum_pp_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',3,'+days+')">'+sum.pp+'</td>';
         html += '<td class="summary-cell" id="sum_p_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',4,'+days+')">'+sum.pHours+'</td>';
-        html += '<td class="lv-col lv-cell lv-ok" id="lv_'+i+'"></td>';
         html += '<td class="rate-cell" id="sum_rate_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',5,'+days+')" title="Is month ka salary rate">'+rateVal.toLocaleString('en-IN')+'</td>';
         html += '<td class="salary-cell" id="sum_sal_'+i+'" tabindex="0" onkeydown="summaryCellKeyNav(event,'+i+',6,'+days+')">'+sal.toLocaleString('en-IN')+'</td>';
         html += '</tr>';
@@ -2738,7 +2728,6 @@
       try { markConflictCells(); } catch(e) {}
       try { markIssueCells(); } catch(e) {}
       try { renderHolidayLegend(); } catch(e) {}
-      try { renderLeaveCard(false); } catch(e) {}
     }
 
 
@@ -5645,129 +5634,6 @@ function saveRates(){
       } catch(e) {}
     }
 
-    // =====================================================================
-    // LEAVE BALANCE — har employee ki 15 leave (sirf A = Absent gina jata hai) per Financial Year (April–March)
-    // =====================================================================
-    const LEAVE_LIMIT = 15;
-    let _leaveOverSeen = null;      // pichhli baar kaun limit paar tha (toast ke liye)
-    const _FY_MONTHS = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar'];
-    function fyOf(y, m){ return m >= 3 ? y : y - 1; }
-    function fyLabel(fy){ return fy + '-' + String((fy + 1) % 100).padStart(2, '0'); }
-    function _domPeriod(){
-      // jo abhi screen par hai (unsaved typing bhi) uska data
-      const emps = [], att = {};
-      for(let i = 0; i < MAX_EMP; i++){
-        const c = document.getElementById('code_' + i), n = document.getElementById('name_' + i);
-        if(!c) break;
-        emps.push({ code: c.value || '', name: n ? n.value : '' });
-        const row = {};
-        const days = getDaysInMonth(currentYear, currentMonth);
-        for(let d = 1; d <= days; d++){ const el = document.getElementById('att_' + i + '_' + d); if(el && el.value) row[d] = el.value; }
-        att[i] = row;
-      }
-      return { employees: emps, attendance: att };
-    }
-    function collectLeave(){
-      const res = { emps: {}, order: [], minFY: null, maxFY: null };
-      const curKey = storageKey(currentYear, currentMonth);
-      const useDom = !!document.getElementById('code_0');
-      const keys = [];
-      for(let i = 0; i < localStorage.length; i++){
-        const k = localStorage.key(i);
-        const mm = /^att_(\d+)_(\d+)$/.exec(k || '');
-        if(mm) keys.push([k, Number(mm[1]), Number(mm[2])]);
-      }
-      if(useDom && !keys.some(function(x){ return x[0] === curKey; })) keys.push([curKey, currentYear, currentMonth]);
-      keys.sort(function(a, b){ return (a[1] * 12 + a[2]) - (b[1] * 12 + b[2]); });
-      keys.forEach(function(kk){
-        const k = kk[0], y = kk[1], m = kk[2];
-        let p = null;
-        if(useDom && k === curKey) p = _domPeriod();
-        else { try { p = JSON.parse(localStorage.getItem(k)); } catch(e) { p = null; } }
-        if(!p || !Array.isArray(p.employees)) return;
-        const days = getDaysInMonth(y, m);
-        const fy = fyOf(y, m), mi = (m - 3 + 12) % 12;
-        let any = false;
-        p.employees.forEach(function(e, i){
-          const ek = _ekeyOf(e);
-          if(!ek) return;
-          any = true;
-          let o = res.emps[ek];
-          if(!o){ o = res.emps[ek] = { key: ek, code: String(e.code || '').trim(), name: String(e.name || '').trim(), perFY: {} }; res.order.push(ek); }
-          o.code = String(e.code || '').trim() || o.code;
-          o.name = String(e.name || '').trim() || o.name;
-          if(!o.perFY[fy]) o.perFY[fy] = { total: 0, months: [0,0,0,0,0,0,0,0,0,0,0,0] };
-          const att = (p.attendance && p.attendance[i]) ? p.attendance[i] : {};
-          for(let d = 1; d <= days; d++){
-            const v = att[d];
-            if(v != null && String(v).trim().toUpperCase() === 'A'){ o.perFY[fy].total++; o.perFY[fy].months[mi]++; }
-          }
-        });
-        if(any){
-          if(res.minFY === null || fy < res.minFY) res.minFY = fy;
-          if(res.maxFY === null || fy > res.maxFY) res.maxFY = fy;
-        }
-      });
-      return res;
-    }
-    function _leaveChip(used){
-      if(used > LEAVE_LIMIT) return ['lv-red', '⚠ ' + (used - LEAVE_LIMIT) + ' zyada'];
-      if(used === LEAVE_LIMIT) return ['lv-amber', 'Limit poori'];
-      return ['lv-green', '✓ Theek'];
-    }
-    function renderLeaveCard(fromTyping){
-      const bar = document.getElementById('leaveBar');
-      const show = (typeof isAdmin === 'function' && isAdmin() && !!getSession());
-      document.body.classList.toggle('lv-on', !!show);
-      if(!show){ if(bar) bar.style.display = 'none'; return; }
-      const L = collectLeave();
-      const viewFY = fyOf(currentYear, currentMonth);
-      const head = document.getElementById('lvHead');
-      if(head) head.title = 'FY ' + fyLabel(viewFY) + ' — Leave (A) ginti, limit ' + LEAVE_LIMIT;
-      const over = [];
-      for(let i = 0; i < MAX_EMP; i++){
-        const c = document.getElementById('lv_' + i);
-        if(!c) break;
-        const ce = document.getElementById('code_' + i), ne = document.getElementById('name_' + i);
-        const ek = _ekeyOf({ code: ce ? ce.value : '', name: ne ? ne.value : '' });
-        if(!ek){ c.textContent = ''; c.className = 'lv-col lv-cell'; c.title = ''; continue; }
-        const o = L.emps[ek], pf = o && o.perFY[viewFY];
-        const used = pf ? pf.total : 0;
-        c.textContent = used + '/' + LEAVE_LIMIT;
-        c.className = 'lv-col lv-cell ' + (used > LEAVE_LIMIT ? 'lv-over' : (used === LEAVE_LIMIT ? 'lv-lim' : 'lv-ok'));
-        c.title = 'FY ' + fyLabel(viewFY) + ': ' + used + ' leave (A), baaki ' + Math.max(0, LEAVE_LIMIT - used);
-        if(used > LEAVE_LIMIT) over.push({ o: o, n: used });
-      }
-      if(bar){
-        if(over.length){
-          bar.style.display = 'block';
-          bar.innerHTML = '⚠ <b>Leave limit paar (FY ' + fyLabel(viewFY) + '):</b> ' +
-            over.map(function(x){ return esc(x.o.name || x.o.code) + ' (' + esc(x.o.code || '—') + ') — ' + x.n + '/' + LEAVE_LIMIT; }).join(' · ');
-        } else bar.style.display = 'none';
-      }
-      // naye "limit paar" par ek baar warning (sirf typing ke waqt)
-      const now = {};
-      over.forEach(function(x){ now[x.o.key + '|' + viewFY] = x.n; });
-      if(_leaveOverSeen !== null && fromTyping){
-        Object.keys(now).forEach(function(k){
-          if(!(k in _leaveOverSeen) || now[k] > _leaveOverSeen[k]){
-            const o = L.emps[k.split('|')[0]];
-            showStatus('⚠ ' + (o.name || o.code) + ' (' + (o.code || '—') + '): FY ' + fyLabel(viewFY) + ' me ' + now[k] + ' leave ho gayi — limit ' + LEAVE_LIMIT + ' hai', true);
-          }
-        });
-      }
-      _leaveOverSeen = now;
-    }
-    (function(){
-      let t = null;
-      document.addEventListener('input', function(ev){
-        const id = ev.target && ev.target.id;
-        if(!id || id.indexOf('att_') !== 0) return;
-        clearTimeout(t);
-        t = setTimeout(function(){ try { renderLeaveCard(true); } catch(e) {} }, 500);
-      });
-    })();
-
     function pendingPushKey(){ return 'att_pending_push_keys'; }
     function clearPendingPushKey(key){
       try {
@@ -6350,7 +6216,6 @@ function saveRates(){
       window.addEventListener('focus', function(){ try { ensureSyncAlive(); } catch(e) {} });
       setInterval(function(){ try { ensureSyncAlive(); updatePendingBadge(); } catch(e) {} }, 15000);
       setInterval(function(){ try { updatePendingBadge(); updateConflictBar(); updateIssueUI(); } catch(e) {} }, 3000);
-      setInterval(function(){ try { if(document.getElementById('tab-att') && document.getElementById('tab-att').classList.contains('active')) renderLeaveCard(false); } catch(e) {} }, 4000);
       setTimeout(function(){ try { updateIssueUI(); cleanupOldIssues(); } catch(e) {} }, 3000);
       setTimeout(function(){ try { if(typeof isAdmin === 'function' && isAdmin()){ for(let i=0;i<localStorage.length;i++){ const k = localStorage.key(i); if(isAttendancePeriodKey(k)) ingestConflicts(localStorage.getItem(k)); } } updateConflictBar(); } catch(e) {} }, 2500);
       setTimeout(function(){ try { updatePendingBadge(); } catch(e) {} }, 1500);
